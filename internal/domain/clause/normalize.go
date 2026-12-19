@@ -20,7 +20,10 @@ var (
 // Normalize elimina el BOM UTF-8, unifica CRLF/CR a LF, aplica Unicode NFC
 // y recorta espacios y tabuladores al final de cada línea.
 func Normalize(raw []byte) []byte {
-	b := bytes.TrimPrefix(raw, utf8BOM)
+	b := raw
+	for bytes.HasPrefix(b, utf8BOM) {
+		b = b[len(utf8BOM):]
+	}
 	b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
 	b = bytes.ReplaceAll(b, []byte("\r"), []byte("\n"))
 	b = norm.NFC.Bytes(b)

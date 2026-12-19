@@ -15,6 +15,10 @@ func TestRF8_RapidPropertiesAndFuzz(t *testing.T) {
 		// 1. Idempotencia de Normalize.
 		rapid.Check(t, func(rt *rapid.T) {
 			raw := rapid.SliceOf(rapid.Byte()).Draw(rt, "raw")
+			bomCount := rapid.IntRange(0, 2).Draw(rt, "bom_count")
+			for range bomCount {
+				raw = append(append([]byte{}, utf8BOM...), raw...)
+			}
 			once := Normalize(raw)
 			twice := Normalize(once)
 			if !bytes.Equal(once, twice) {
@@ -33,8 +37,9 @@ func TestRF8_RapidPropertiesAndFuzz(t *testing.T) {
 				dirtyStr = strings.ReplaceAll(dirtyStr, "\r\n", "\r")
 			}
 			dirty := []byte(dirtyStr)
-			if rapid.Bool().Draw(rt, "add_bom") {
-				dirty = append([]byte{0xEF, 0xBB, 0xBF}, dirty...)
+			bomCount := rapid.IntRange(0, 3).Draw(rt, "bom_count")
+			for range bomCount {
+				dirty = append(append([]byte{}, utf8BOM...), dirty...)
 			}
 			got := Normalize(dirty)
 			if !bytes.Equal(got, clean) {

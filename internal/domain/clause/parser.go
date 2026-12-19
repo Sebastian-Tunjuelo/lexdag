@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"regexp"
 	"sort"
@@ -174,9 +175,25 @@ func lineBounds(src []byte, pos int) (start, end int) {
 }
 
 func hasUnsafeScheme(dest []byte) bool {
-	s := strings.ToLower(strings.TrimSpace(string(dest)))
+	s := string(dest)
+	for range 2 {
+		unescaped := html.UnescapeString(s)
+		if unescaped == s {
+			break
+		}
+		s = unescaped
+	}
+	var cleaned strings.Builder
+	cleaned.Grow(len(s))
+	for _, r := range s {
+		if r <= 0x20 || r == 0x7f {
+			continue
+		}
+		cleaned.WriteRune(r)
+	}
+	normalized := strings.ToLower(cleaned.String())
 	for _, scheme := range unsafeSchemes {
-		if strings.HasPrefix(s, scheme) {
+		if strings.HasPrefix(normalized, scheme) {
 			return true
 		}
 	}
@@ -246,8 +263,8 @@ func ParseDocument(raw []byte) (*Document, error) {
 			lastSeg := segs.At(segs.Len() - 1)
 			lStart, lEnd := lineBounds(body, firstSeg.Start)
 			lineBytes := body[lStart:lEnd]
-			trimmedLine := bytes.TrimLeft(lineBytes, " ")
-			if !bytes.HasPrefix(trimmedLine, []byte("#")) {
+			lineWithoutNL := bytes.TrimSuffix(lineBytes, []byte("\n"))
+			if segs.Len() != 1 || !atxHeadingLineRe.Match(lineWithoutNL) {
 				parseErr = newParseError(
 					ErrCodeSetextHeadingForbidden,
 					fmt.Sprintf("encabezado setext no permitido: %q", strings.TrimSpace(string(lineBytes))),

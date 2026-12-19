@@ -75,6 +75,19 @@ func TestRF1_Normalize(t *testing.T) {
 		if !bytes.Equal(Normalize(got), got) {
 			t.Fatalf("Normalize debe ser idempotente")
 		}
+
+		// BOM UTF-8 duplicado debe eliminarse completamente para preservar idempotencia.
+		doubleBOM := []byte{0xEF, 0xBB, 0xBF, 0xEF, 0xBB, 0xBF, 'h', 'o', 'l', 'a'}
+		gotDouble := Normalize(doubleBOM)
+		if string(gotDouble) != "hola" {
+			t.Fatalf("Normalize(doubleBOM) = %x (%q), esperaba \"hola\"", gotDouble, string(gotDouble))
+		}
+		if bytes.HasPrefix(gotDouble, utf8BOM) {
+			t.Fatalf("el resultado no debe conservar BOM UTF-8 duplicado")
+		}
+		if !bytes.Equal(Normalize(gotDouble), gotDouble) {
+			t.Fatalf("Normalize debe ser idempotente ante BOM duplicado")
+		}
 	})
 }
 
@@ -216,15 +229,23 @@ Cierre.
 			{"id duplicado", "## 1. Uno {#dup}\n\nA.\n\n## 2. Dos {#dup}\n\nB.\n", ErrCodeDuplicateClauseID},
 			{"setext igual", "Titulo {#setext}\n===\n\nTexto.\n", ErrCodeSetextHeadingForbidden},
 			{"setext guion", "Titulo {#setext}\n---\n\nTexto.\n", ErrCodeSetextHeadingForbidden},
+			{"setext empezando con numeral", "#notatx {#setext-hash}\n===\n\nTexto.\n", ErrCodeSetextHeadingForbidden},
+			{"setext multilinea con numeral", "#notatx\nlinea2 {#setext-multi}\n===\n\nTexto.\n", ErrCodeSetextHeadingForbidden},
+			{"setext 7 numerales", "####### Siete {#siete}\n===\n\nTexto.\n", ErrCodeSetextHeadingForbidden},
 			{"heading en blockquote", "> ## 1. Citado {#citado}\n", ErrCodeNestedHeadingForbidden},
 			{"heading en lista", "- ## 1. En lista {#lista}\n", ErrCodeNestedHeadingForbidden},
 			{"html bloque", "## 1. Html {#html}\n\n<div>hola</div>\n", ErrCodeRawHTMLForbidden},
 			{"html comentario", "## 1. Html {#html}\n\n<!-- oculto -->\n", ErrCodeRawHTMLForbidden},
 			{"html inline", "## 1. Html {#html}\n\nTexto <span>x</span>.\n", ErrCodeRawHTMLForbidden},
 			{"link javascript", "## 1. X {#x}\n\n[clic](javascript:alert(1))\n", ErrCodeUnsafeLinkScheme},
+			{"link javascript entidad html", "## 1. X {#x}\n\n[clic](&#106;avascript:alert(1))\n", ErrCodeUnsafeLinkScheme},
+			{"link javascript tab entidad", "## 1. X {#x}\n\n[clic](java&#x09;script:alert(1))\n", ErrCodeUnsafeLinkScheme},
+			{"link javascript lf entidad", "## 1. X {#x}\n\n[clic](java&#x0a;script:alert(1))\n", ErrCodeUnsafeLinkScheme},
+			{"link javascript control char", "## 1. X {#x}\n\n[clic](&#x01;javascript:alert(1))\n", ErrCodeUnsafeLinkScheme},
 			{"link data", "## 1. X {#x}\n\n[clic](data:text/html,hi)\n", ErrCodeUnsafeLinkScheme},
 			{"link vbscript", "## 1. X {#x}\n\n[clic](VBSCRIPT:msgbox(1))\n", ErrCodeUnsafeLinkScheme},
 			{"imagen data", "## 1. X {#x}\n\n![img](data:image/svg+xml;base64,abc)\n", ErrCodeUnsafeLinkScheme},
+			{"imagen data entidad html", "## 1. X {#x}\n\n![img](&#100;ata:image/svg+xml;base64,abc)\n", ErrCodeUnsafeLinkScheme},
 			{"autolink javascript", "## 1. X {#x}\n\n<javascript:alert(1)>\n", ErrCodeUnsafeLinkScheme},
 		}
 
