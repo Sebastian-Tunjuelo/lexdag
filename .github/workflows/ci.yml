@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verificar specs, lint, tests y vulnerabilidades
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Go desde go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Compuerta SDD (check-spec)
+        run: go run ./cmd/guardrails check-spec
+
+      - name: Linter (golangci-lint v2 + depguard)
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.16
+
+      - name: Pruebas con detector de carreras
+        run: go test -race ./...
+
+      - name: Análisis de vulnerabilidades (govulncheck vía tools.mod)
+        run: go tool -modfile tools.mod govulncheck ./...

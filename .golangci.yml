@@ -1,0 +1,77 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - copyloopvar
+    - depguard
+    - errorlint
+    - gosec
+  settings:
+    depguard:
+      rules:
+        domain-prod:
+          list-mode: original
+          files:
+            - "**/internal/domain/**/*.go"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/Sebastian-Tunjuelo/lexdag/internal/domain
+            - github.com/yuin/goldmark
+            - golang.org/x/text
+            - gopkg.in/yaml.v3
+          deny:
+            - pkg: "os"
+              desc: "internal/domain debe ser 100 % puro (sin acceso a filesystem, entorno ni procesos)"
+            - pkg: "io/fs"
+              desc: "internal/domain debe ser 100 % puro (sin acceso a filesystem)"
+            - pkg: "path/filepath"
+              desc: "internal/domain debe ser 100 % puro (sin rutas dependientes del SO)"
+            - pkg: "net$"
+              desc: "internal/domain debe ser 100 % puro (sin red)"
+            - pkg: "net/http"
+              desc: "internal/domain debe ser 100 % puro (sin HTTP)"
+            - pkg: "net/rpc"
+              desc: "internal/domain debe ser 100 % puro (sin red/RPC)"
+            - pkg: "net/smtp"
+              desc: "internal/domain debe ser 100 % puro (sin red/SMTP)"
+            - pkg: "database/sql"
+              desc: "internal/domain debe ser 100 % puro (sin base de datos)"
+            - pkg: "syscall"
+              desc: "internal/domain debe ser 100 % puro (sin syscalls)"
+            - pkg: "plugin"
+              desc: "internal/domain debe ser 100 % puro"
+            - pkg: "flag"
+              desc: "internal/domain debe ser 100 % puro (sin CLI/flags)"
+            - pkg: "log/syslog"
+              desc: "internal/domain debe ser 100 % puro"
+        domain-tests:
+          list-mode: original
+          files:
+            - "**/internal/domain/**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/Sebastian-Tunjuelo/lexdag/internal/domain
+            - github.com/yuin/goldmark
+            - golang.org/x/text
+            - gopkg.in/yaml.v3
+            - pgregory.net/rapid
+          deny:
+            - pkg: "net$"
+              desc: "tests de dominio no deben abrir sockets de red"
+            - pkg: "net/http"
+              desc: "tests de dominio no deben usar HTTP"
+            - pkg: "database/sql"
+              desc: "tests de dominio no deben usar base de datos"
+  exclusions:
+    paths:
+      - "^spike/"
+    rules:
+      - path: "_test\\.go$"
+        linters:
+          - gosec

@@ -1,0 +1,39 @@
+lexdag
+Copyright 2026 Sebastian Tunjuelo
+
+This product includes software developed under the Apache License, Version 2.0.
+See the LICENSE file in the root directory for the full license text.
+
+-------------------------------------------------------------------------------
+Atribución de datasets demostrativos (CC BY 4.0)
+-------------------------------------------------------------------------------
+
+Los documentos contractuales demostrativos incluidos en `datasets/` y en los
+fixtures de prueba (`spike/testdata/`) son traducciones y adaptaciones al
+idioma español y al formato Markdown canónico de `lexdag` (encabezados ATX con
+identificadores `{#clause-id}` y frontmatter YAML estructurado) derivadas de:
+
+1. Common Paper Standard Agreements (https://github.com/CommonPaper)
+   - Cloud Service Agreement (`CommonPaper/CSA`)
+   - Data Processing Agreement (`CommonPaper/DPA`)
+   - Mutual NDA (`CommonPaper/Mutual-NDA`)
+   - AI Addendum (`CommonPaper/AI-Addendum`)
+   Licencia original: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+
+2. Bonterms Standard Agreements (https://github.com/Bonterms)
+   - Cloud Terms (`Bonterms/Cloud-Terms`)
+   - Service Level Agreement (`Bonterms/Service-Level-Agreement`)
+   - Data Protection Addendum (`Bonterms/Data-Protection-Addendum`)
+   - Mutual NDA (`Bonterms/Mutual-NDA`)
+   Licencia original: Creative Commons Attribution 4.0 International (CC BY 4.0)
+   https://creativecommons.org/licenses/by/4.0/
+
+Cambios realizados: traducción/adaptación al español, reestructuración a
+encabezados ATX con `{#clause-id}`, extracción de términos de portada a
+frontmatter YAML y creación de ramas sintéticas con modificaciones y
+contradicciones sembradas para pruebas técnicas.
+
+ADVERTENCIA LEGAL: Estos textos adaptados son estrictamente demostrativos y
+pierden el respaldo jurídico y jurisdiccional de sus versiones originales.
+No constituyen asesoría legal ni son aptos para uso contractual real.

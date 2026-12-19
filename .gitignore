@@ -1,0 +1,33 @@
+# Binarios y compilados Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+/lexdag
+/lexdagd
+/guardrails
+/bin/
+/dist/
+coverage.*
+
+# Secretos y variables locales
+.env
+.env.*
+!.env.example
+
+# Skills externas JIT (solo se versionan skills propias de lexdag)
+.agents/skills/*
+!.agents/skills/lexdag-spec/
+!.agents/skills/lexdag-guardrails/
+
+# Frontend (v0.2+ / v1.0)
+web/node_modules/
+web/dist/
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
