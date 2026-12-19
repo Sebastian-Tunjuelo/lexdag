@@ -73,17 +73,14 @@ Ninguna herramienta ni skill de fase posterior se añade por adelantado (regla J
 | `govulncheck`, `deadcode` | `SPEC-01` | Fijadas en **`tools.mod`** (`go get -modfile=tools.mod -tool ...`, ejecutadas vía `go tool -modfile=tools.mod`) |
 | `docker` + `compose`, `sqlc`, `goose`, `dlv` | `SPEC-06` | `sqlc`, `goose` y `dlv` fijadas en **`tools.mod`** con versión exacta (sin `@latest`) |
 
-### 3.2 Skills externas JIT (4 de alto apalancamiento)
+### 3.2 Skills externas instaladas
 
-> Las APIs de librerías (`goldmark`, `Huma v2`, `sqlc`, `goose`, `modelcontextprotocol/go-sdk`, `TanStack`, `CodeMirror 6`, `@xyflow/react`) se consultan en vivo mediante **`Context7 MCP`** (sin instalar micro-skills redundantes).  
-> Regla: revisar `SKILL.md` antes de instalar (sin `-y` ciego). Las skills externas locales al proyecto quedan excluidas de Git vía `.gitignore`.
+> Todas las skills externas auditadas del proyecto ya están instaladas (`skills-lock.json`) y excluidas de Git vía `.gitignore` (solo se versionan las skills propias `lexdag-spec` y `lexdag-guardrails`). Ninguna skill externa anula `.agents/CONTEXT.md`, `docs/ARQUITECTURA.md` ni los ADRs. Para APIs recientes de librerías se consulta **`Context7 MCP`**.
 
-| Momento JIT | Skill externa recomendada | Motivo concreto |
-|---|---|---|
-| **Al aprobar `SPEC-01` (`v0.1`)** | `trailofbits/skills@property-based-testing` | Diseño de invariantes algebraicas y generadores con `pgregory.net/rapid` |
-| **Al iniciar `SPEC-06` (`v0.2`)** | `supabase/agent-skills@supabase-postgres-best-practices` | Políticas `FORCE RLS`, locking, pools y pruebas de aislamiento Postgres |
-| **Al iniciar `SPEC-12` (`web/` HITL)** | `shadcn-ui/ui@shadcn` | Composición actual de `shadcn/ui` + Radix + Tailwind CSS v4 |
-| **Al iniciar `SPEC-15` (`v0.3` eval)** | `wshobson/agents@llm-evaluation` | Diseño del *eval harness* RAG y separación recuperación vs. detección |
+- **Global (`-g`):** `mattpocock/skills@tdd`.
+- **Núcleo Go y pruebas (`v0.1`–`v0.2`):** `trailofbits/skills@property-based-testing`, `samber/cc-skills-golang@{golang-project-layout,golang-testing,golang-error-handling,golang-spf13-cobra,golang-database,golang-security,golang-concurrency}`, `supabase/agent-skills@supabase-postgres-best-practices`.
+- **IA, MCP, Cloud y Obs (`v0.3`–`v1.0`):** `wshobson/agents@llm-evaluation`, `github/awesome-copilot@{go-mcp-server-generator,multi-stage-dockerfile}`, `grafana/skills@{opentelemetry,k6}`, `neondatabase/agent-skills@neon-postgres`.
+- **Frontend (`web/`):** `anthropics/skills@frontend-design`, `vercel-labs/agent-skills@{vercel-react-best-practices,web-design-guidelines}`, `shadcn-ui/ui@shadcn`.
 
 ---
 

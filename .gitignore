@@ -23,6 +23,7 @@ coverage.*
 .agents/skills/*
 !.agents/skills/lexdag-spec/
 !.agents/skills/lexdag-guardrails/
+skills-lock.json
 
 # Frontend (v0.2+ / v1.0)
 web/node_modules/

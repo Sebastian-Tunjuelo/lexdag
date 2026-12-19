@@ -127,7 +127,7 @@ No aplica — no incluye interfaz web (`web/` inicia en `SPEC-12`). La salida de
 
 - `sqlc`, `goose` y `dlv` se agregarán a `tools.mod` cuando se necesiten (`SPEC-06` y depuración) para evitar dependencias sin uso en `v0.1`.
 - `check-guardrails` (reglas G-A/G-B/G-C de BD/HTTP/RAG) y la skill propia `lexdag-guardrails` se implementan progresivamente al añadir esas capas (`SPEC-06`+).
-- Prerrequisitos locales antes de ejecutar `ENG-011` (ver [`planning/pbp-development.md`](../../planning/pbp-development.md) §3): `golangci-lint` v2 y `gcc` (para `-race` en Windows), más la skill JIT `trailofbits/skills@property-based-testing` al aprobar `SPEC-01`. En CI Ubuntu ambos funcionan nativamente.
+- Prerrequisitos locales antes de ejecutar `ENG-011` (ver [`planning/pbp-development.md`](../../planning/pbp-development.md) §3): `golangci-lint` v2 y `gcc` (para `-race` en Windows). En CI Ubuntu ambos funcionan nativamente.
 
 ## 11. Preguntas abiertas
 

@@ -95,6 +95,8 @@ Ningún elemento de esta tabla se construye en v1 sin abrir una decisión nueva 
 
 Estética *Warm Paper / Calm Editorial* (`#FAF8F4` lienzo, `#1E2028` tinta, `Newsreader`/`Source Serif 4` para cláusulas, `DM Sans`/`Inter` para UI, `JetBrains Mono` para hashes/IDs). Contraste AA, bordes de control ≥ 3:1 y diff accesible para daltonismo (`−` + tachado / `+` + subrayado). Vista previa de `web/` conectada a `POST /parse` y `POST /format` de Go.
 
+- **Referentes visuales UX/UI (solo inspiración editorial, no base de código):** [`arihantjain4/Tribune`](https://github.com/arihantjain4/Tribune) (paleta cálida y tokens de diff), [`outline/outline`](https://github.com/outline/outline) (workspace documental limpio y sidebar colapsable) y [`docmost/docmost`](https://github.com/docmost/docmost) (árbol jerárquico e historial).
+
 ---
 
 ## 6. Tratamiento de datos, privacidad y seguridad
@@ -139,7 +141,7 @@ Estética *Warm Paper / Calm Editorial* (`#FAF8F4` lienzo, `#1E2028` tinta, `New
 | D-12 | **Outbox resiliente (Render/Neon):** cero timers tocando BD en reposo, drenado al arrancar, `notifyCh` + despertar diferido en memoria (`time.AfterFunc`) para backoff (asumiendo que si Render escala a cero el reintento espera al siguiente despertar o `POST .../checks/retry`), fencing simple con `attempt_count`, liberación `SIGTERM` y `dead_letter` (máx. 5 intentos). | Decidido |
 | D-13 | **RAG híbrido y evaluación honesta:** scan exacto `pgvector` v1 (org-scoped, clave única incl. `chunk_index`) + FTS `'spanish'`/`unaccent` + RRF; validación normalizada de salidas LLM en servidor; solo `terms:` emite `critical` automático; eval con *Full-Context baseline* (calidad, tokens, costo y latencia). | Decidido |
 | D-14 | **Fuente única de parsing en `web/`:** CodeMirror 6 conectado a `POST /parse` y `POST /format` autenticados en Go (con *debounce*); sin `react-markdown`/remark. | Decidido |
-| D-15 | **20 SPECs atómicas, `tools.mod` aislado y 4 skills JIT de alto apalancamiento:** specs de 1–2 sesiones redactadas JIT (`SPEC-01` y `SPEC-02` primero); herramientas Go aisladas en `tools.mod` para no contaminar `go.mod` raíz; skills externas limitadas a 4 de alto impacto + `Context7 MCP` para librerías. | Decidido |
+| D-15 | **20 SPECs atómicas, `tools.mod` aislado y skills externas preinstaladas:** specs de 1–2 sesiones redactadas JIT (`SPEC-01` y `SPEC-02` primero); herramientas Go aisladas en `tools.mod` para no contaminar `go.mod` raíz; skills externas instaladas vía `skills-lock.json` (fuera de Git vía `.gitignore`) + `Context7 MCP` para APIs recientes. | Decidido |
 
 ---
 
