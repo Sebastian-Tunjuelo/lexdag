@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-19.** Bootstrap SDD + `ADR-0001..0004` (*Proposed*) completados tras el Spike empírico en Go. `SPEC-01` **`Implementada`** (`ENG-010..013` verificados localmente con `just ci`). `SPEC-02` **`Aprobada`** y lista para iniciar `ENG-020`.
+**Corte del 2026-12-19.** Bootstrap SDD + `ADR-0001..0004` (*Proposed*) completados tras el Spike empírico en Go. `SPEC-01` y `SPEC-02` **`Implementada`** (`just ci` en verde + `FuzzParseDocument` sin crashes). Siguiente paso: redactar y revisar **`SPEC-03`** (`terms:` tipado exacto, hashing `v1` y firmas Ed25519).
 
 ## Reglas del tablero
 
@@ -13,7 +13,7 @@
 
 ## En curso (máximo 3)
 
-Ninguna tarea en curso (lista para iniciar `ENG-020` de `SPEC-02`).
+Ninguna tarea en curso (lista para redactar `SPEC-03`).
 
 ---
 
@@ -25,20 +25,11 @@ Ninguna tarea bloqueada.
 
 ## Por hacer — Hito activo (`v0.1`)
 
-### `SPEC-02` *(aprobada 2026-12-19 — lista para ejecutar)*
-
-| ID | Tarea | Spec | Prioridad | Dependencias |
-| -- | ----- | ---- | --------- | ------------ |
-| ENG-020 | Implementar `Normalize` (BOM/CRLF/NFC/trim) y parser estricto de frontmatter YAML (`RawTerm` con `UnmarshalYAML`) | `SPEC-02` | P0 | `SPEC-02`, `ENG-011` |
-| ENG-021 | Implementar parser estricto `goldmark` (`WithAttribute`), preámbulo, cuerpo sin hijas y `StripOrdinalPrefix` | `SPEC-02` | P0 | `ENG-020` |
-| ENG-022 | Implementar extracción de referencias `[texto](#id)`, `CheckDanglingRefs` y `FormatIDs` (`fmt`) | `SPEC-02` | P0 | `ENG-021` |
-| ENG-023 | Completar suite TDD, propiedades `rapid` y `FuzzParseDocument` en `internal/domain/clause` | `SPEC-02` | P0 | `ENG-022` |
-
 ### Siguiente redacción JIT del hito `v0.1`
 
 | ID | Tarea | Spec | Prioridad | Dependencias |
 | -- | ----- | ---- | --------- | ------------ |
-| SPEC-03 | Redactar `SPEC-03` (`terms:` tipado exacto, hashing `v1` incl. `level` y firmas Ed25519) mientras se implementa `SPEC-02` | `SPEC-03` | P0 | `SPEC-02` |
+| SPEC-03 | Redactar `SPEC-03` (`terms:` tipado exacto, hashing `v1` incl. `level` y firmas Ed25519) | `SPEC-03` | P0 | `SPEC-02` |
 
 > Para el catálogo completo de specs futuras (`SPEC-03..SPEC-20`) consultar [`planning/pbp-development.md`](./pbp-development.md) §2.
 
@@ -60,3 +51,7 @@ Ninguna tarea bloqueada.
 | ENG-011 | `justfile` portable (`check-spec`, `lint`, `test`, `vuln`, `ci`) y `.golangci.yml` v2 (`depguard` `list-mode: original` verificado empíricamente) | 2026-12-19 |
 | ENG-012 | `cmd/guardrails` (`check-spec` + tests `RF-1..RF-7`) y `.github/workflows/ci.yml` | 2026-12-19 |
 | ENG-013 | `README.md` inicial con disclaimer legal, verificación de base OSS y aislamiento de `spike/` | 2026-12-19 |
+| ENG-020 | `Normalize` (BOM/CRLF/CR/NFC/trim) y frontmatter YAML estricto (`RawScalar` + `rawFrontmatter`/`rawTermInput` con `KnownFields(true)`) en `internal/domain/clause` | 2026-12-19 |
+| ENG-021 | Parser estricto `goldmark` reutilizable (`WithAttribute`, `extension.Table`), preámbulo, cuerpo padre sin hijas y `StripOrdinalPrefix` seguro ante cardinales | 2026-12-19 |
+| ENG-022 | Extracción de referencias cruzadas (`PreambleLinks`/`Clause.Links`, `#preambulo`, tablas/encabezados/formato anidado), `CheckDanglingRefs` y `FormatIDs` idempotente | 2026-12-19 |
+| ENG-023 | Suite TDD `RF-1..RF-7`, propiedades `pgregory.net/rapid` y `FuzzParseDocument` (`RF-8`, 242k execs sin crashes) en `internal/domain/clause` | 2026-12-19 |

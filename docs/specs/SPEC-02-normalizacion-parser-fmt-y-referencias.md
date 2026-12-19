@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Aprobada |
+| Estado | Implementada |
 | Etapa | 2 — Hito `v0.1` (Normalización, Parser Estricto, `fmt` y Referencias) |
 | Tareas | ENG-020, ENG-021, ENG-022, ENG-023 |
 | Referencias | `.agents/CONTEXT.md` §4, §9 (`D-06`, `D-07`), §11 · `GLOSSARY.md` · `docs/ARQUITECTURA.md` §2, §7 · `ADR-0001` · `ADR-0002` |
@@ -195,3 +195,4 @@ Ninguna a la fecha de esta versión.
 | 2026-12-19 | Ajustes de auditoría (`StripOrdinalPrefix` seguro ante cardinales, `INVALID_DOC_KEY`, `KnownFields`, `EMPTY_HEADING`, `UNSAFE_LINK_SCHEME`, `PreambleLinks` y `#preambulo`, bordes de `FormatIDs`) | Correcciones previas a aprobación humana |
 | 2026-12-19 | Saneamiento estructural: corrección de mención de `FormatIDs` respecto al spike, `UnmarshalYAML` estricto para `RawTerm.Value`, regla explícita de saltos de nivel en encabezados y alineación de referencias a `CONTEXT.md` | Auditoría integral previa a aprobación humana |
 | 2026-12-19 | Micro-ajustes finales (`RawScalar` en `RawTerm.Value` para preservar `KnownFields(true)` y precisión de atribución de enlaces en formato anidado/tablas/encabezados) y cambio de estado a `Aprobada` | Aprobación del líder humano |
+| 2026-12-19 | Implementación completa de `internal/domain/clause` (`ENG-020..023`: `Normalize`, `StripOrdinalPrefix`, `ParseDocument`, `CheckDanglingRefs`, `FormatIDs`, `rawFrontmatter`/`rawTermInput` para rechazar `null` preservando `KnownFields(true)`, TDD `RF-1..RF-7`, `rapid` y `FuzzParseDocument` con 242k execs) verificada con `just ci` | Cierre de implementación (`Implementada`; pasa a `Verificada` tras CI en GitHub) |
