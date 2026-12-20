@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-19
 ---
 
@@ -32,4 +32,4 @@ Cada campo string se codifica como `(uint64 big-endian len)(utf8 bytes)` precedi
 
 - Las firmas prueban posesión de la clave privada, no intención humana; esto se documenta explícitamente en `SECURITY.md`.
 - `author_id` como UUID opaco permite pseudonimizar `users` (Ley 1581) sin invalidar hashes históricos, pero prohíbe subir PII al cuerpo de cláusulas o mensajes de commit.
-- Este ADR pasa de `proposed` a `accepted` al cerrar el hito `v0.1` (`SPEC-05`).
+- Este ADR fue promovido de `proposed` a `accepted` al cerrar el hito `v0.1` (`SPEC-05`, 2026-12-20).

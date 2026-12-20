@@ -111,6 +111,7 @@ Usados en respuestas RFC 9457 (`application/problem+json`) y en la salida `--jso
 | `INVALID_FRONTMATTER` | `400` / CLI | Frontmatter YAML ausente o sintácticamente inválido |
 | `MISSING_REQUIRED_METADATA` | `400` / CLI | Falta `doc_key`, `title` o `doc_type` en frontmatter |
 | `INVALID_DOC_KEY` | `400` / CLI | `doc_key` fuera del patrón `^[a-z0-9][a-z0-9_-]*$` |
+| `DUPLICATE_DOC_KEY` | `400` / CLI | Dos o más documentos del mismo conjunto comparten el mismo `doc_key` |
 | `MISSING_CLAUSE_ID` | `400` / CLI | Encabezado ATX sin identificador explícito `{#clause-id}` |
 | `INVALID_CLAUSE_ID` | `400` / CLI | ID de cláusula fuera del patrón `^[a-z0-9][a-z0-9_-]*$` |
 | `EMPTY_HEADING` | `400` / CLI | Encabezado ATX sin texto visible tras quitar ordinal y `{#id}` |

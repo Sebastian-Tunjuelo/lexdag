@@ -1,0 +1,11 @@
+version: 1
+rules:
+  - id: sla-uptime-gte-csa
+    left:
+      doc_key: sla-cloud
+      term: uptime_sla_pct
+    op: ">="
+    right:
+      doc_key: csa-cloud
+      term: uptime_sla_pct
+    message: La disponibilidad comprometida en el SLA no puede ser inferior a la pactada en el CSA

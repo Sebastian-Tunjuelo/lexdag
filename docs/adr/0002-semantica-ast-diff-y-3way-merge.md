@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-19
 ---
 
@@ -26,4 +26,4 @@ Git compara contratos por líneas de texto y falla ante reordenamientos con renu
 ## Consecuencias
 
 - Benchmark de referencia del spike: **18.8 ms/op** (15.0 MB/op) para parsear y hashear dos documentos de 1,000 cláusulas y ejecutar el diff LCS. En `SPEC-04` se medirá también 10,000 cláusulas con `benchstat`.
-- Este ADR pasa de `proposed` a `accepted` al cerrar el hito `v0.1` (`SPEC-05`).
+- Este ADR fue promovido de `proposed` a `accepted` al cerrar el hito `v0.1` (`SPEC-05`, 2026-12-20).

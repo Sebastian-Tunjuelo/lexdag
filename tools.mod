@@ -1,6 +1,6 @@
 module github.com/Sebastian-Tunjuelo/lexdag/tools
 
-go 1.27
+go 1.27.5
 
 tool (
 	golang.org/x/perf/cmd/benchstat

@@ -2,11 +2,11 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | En revisión |
+| Estado | Implementada |
 | Etapa | 5 — Hito `v0.1` (CLI Local + *Git Merge Driver*) |
 | Tareas | ENG-050, ENG-051, ENG-052, ENG-053 |
 | Referencias | `.agents/CONTEXT.md` §2.1, §2.4, §3, §4, §6, §9 (`D-02`, `D-03`, `D-04`, `D-05`, `D-06`, `D-07`, `D-08`, `D-09`), §11 · `GLOSSARY.md` · `SECURITY.md` · `NOTICE` · `docs/ARQUITECTURA.md` §2, §7 · `ADR-0001` · `ADR-0002` · `ADR-0003` · `SPEC-02` · `SPEC-03` · `SPEC-04` |
-| Aprobada por / fecha | — |
+| Aprobada por / fecha | Sebastián Tunjuelo / 2026-12-20 |
 
 ## 1. Contexto y objetivo
 
@@ -212,14 +212,12 @@ contratos/**/*.md merge=lexdag
 
 ## 11. Preguntas abiertas
 
-| # | Pregunta | Propuesta vigente | Responsable | Fecha límite | Bloquea |
-| - | -------- | ----------------- | ----------- | ------------ | ------- |
-| 1 | Protección de la clave privada PEM generada por `lexdag keygen` en `v0.1` (sin servidor ni keychain aún) | Guardar clave privada en formato PKCS#8 PEM con permisos `0600` (y prohibir sobrescritura sin `--force`) documentando advertencia de seguridad; delegar el keychain del SO a `SPEC-11` | Líder del proyecto | Al aprobar `SPEC-05` | No |
-| 2 | Añadir el código `DUPLICATE_DOC_KEY` (`400` / CLI) al catálogo de `docs/ARQUITECTURA.md` §7 para archivos con el mismo `doc_key` en `lexdag check` | Añadir `DUPLICATE_DOC_KEY` a `docs/ARQUITECTURA.md` §7 al aprobar `SPEC-05` | Líder del proyecto | Al aprobar `SPEC-05` | No |
-| 3 | Ubicación de los fixtures demostrativos CC BY 4.0 del escenario estrella usados por CLI y documentación | Crear `datasets/demo-v01/` (enlazado en `NOTICE` y `README.md`) manteniendo `spike/testdata/` congelado como artefacto histórico de Fase 0 | Líder del proyecto | Al aprobar `SPEC-05` | No |
+Ninguna a la fecha de esta versión.
 
 ## 12. Registro de cambios
 
 | Fecha | Cambio | Motivo |
 | ----- | ------ | ------ |
 | 2026-12-20 | Creación en estado `En revisión` | Tarea `SPEC-05` del taskboard (`v0.1` — Etapa 5) |
+| 2026-12-20 | Aprobación humana (PEM PKCS#8 `0600` local, `DUPLICATE_DOC_KEY` añadido a `docs/ARQUITECTURA.md` §7 y fixtures CC BY 4.0 en `datasets/demo-v01/`) y cambio de estado a `Aprobada` | Aprobación del líder humano |
+| 2026-12-20 | Implementación completa de `ENG-050..053`: `cmd/lexdag`, `internal/cli` (`fmt`, `diff`, `check`, `keygen`, `verify`, `merge-driver` con `spf13/cobra`, `--json`, exclusiones HITL y salida en español), fixtures CC BY 4.0 en `datasets/demo-v01/`, tests `RF-1..RF-7` (incl. integración `git merge` real), docs en `README.md` y promoción de `ADR-0001..0002` a `accepted`. Verificado con `just ci` en verde | Cierre de implementación e hito `v0.1` (`Implementada`) |
