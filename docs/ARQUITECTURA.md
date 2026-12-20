@@ -122,6 +122,7 @@ Usados en respuestas RFC 9457 (`application/problem+json`) y en la salida `--jso
 | `MAX_HEADING_DEPTH_EXCEEDED` | `422` / CLI | Reubicación de subárbol en merge supera profundidad 6 (`######`) |
 | `DANGLING_CLAUSE_REFERENCE` | `422` / CLI | Enlace interno `[texto](#id)` apunta a una cláusula inexistente |
 | `UNSUPPORTED_TERM_UNIT` | `400` / CLI | Unidad desconocida o valor inválido en `terms:` |
+| `INVALID_RULES_FILE` | `400` / CLI | Archivo `.lexdag/rules.yaml` malformado, con versión distinta de 1, campos desconocidos o reglas inválidas |
 | `MULTIPLE_LCA_DETECTED` | `409` / CLI | El grafo presenta más de un ancestro común más bajo |
 | `MERGE_CONFLICT` | `409` / CLI | Conflicto de 3-way merge (incluye `base`, `ours`, `theirs`) |
 | `NON_FAST_FORWARD` | `409` | `expected_parent_hash` no coincide con el `HEAD` vigente |
