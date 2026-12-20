@@ -22,3 +22,7 @@ vuln:
 
 # Ejecuta el pipeline local completo equivalente a CI
 ci: check-spec lint test vuln
+
+# Ejecuta benchmarks del núcleo (1k y 10k cláusulas) en formato compatible con benchstat
+bench:
+    go test -run='^$' -bench=Benchmark -benchmem -count=3 ./internal/domain/dag/...

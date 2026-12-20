@@ -124,6 +124,8 @@ Usados en respuestas RFC 9457 (`application/problem+json`) y en la salida `--jso
 | `UNSUPPORTED_TERM_UNIT` | `400` / CLI | Unidad desconocida o valor inválido en `terms:` |
 | `INVALID_RULES_FILE` | `400` / CLI | Archivo `.lexdag/rules.yaml` malformado, con versión distinta de 1, campos desconocidos o reglas inválidas |
 | `MULTIPLE_LCA_DETECTED` | `409` / CLI | El grafo presenta más de un ancestro común más bajo |
+| `NO_COMMON_ANCESTOR` | `409` / CLI | Las confirmaciones no comparten ningún ancestro común en el DAG |
+| `INVALID_COMMIT_GRAPH` | `422` / CLI | Grafo de confirmaciones incompleto, referencia ausente o con ciclo |
 | `MERGE_CONFLICT` | `409` / CLI | Conflicto de 3-way merge (incluye `base`, `ours`, `theirs`) |
 | `NON_FAST_FORWARD` | `409` | `expected_parent_hash` no coincide con el `HEAD` vigente |
 | `PROTECTED_BRANCH_WRITE_FORBIDDEN` | `403` | Intento de commit directo sobre rama protegida (`main`) fuera de PR/merge |

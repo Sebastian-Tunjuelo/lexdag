@@ -10,10 +10,15 @@ const (
 	HashVersionV1 = "v1"
 
 	// Códigos de error estables (docs/ARQUITECTURA.md §7).
-	ErrCodeUnsupportedTermUnit = "UNSUPPORTED_TERM_UNIT"
-	ErrCodeInvalidRulesFile    = "INVALID_RULES_FILE"
-	ErrCodeInvalidSignature    = "INVALID_SIGNATURE"
-	ErrCodeInvalidDocKey       = "INVALID_DOC_KEY"
+	ErrCodeUnsupportedTermUnit     = "UNSUPPORTED_TERM_UNIT"
+	ErrCodeInvalidRulesFile        = "INVALID_RULES_FILE"
+	ErrCodeInvalidSignature        = "INVALID_SIGNATURE"
+	ErrCodeInvalidDocKey           = "INVALID_DOC_KEY"
+	ErrCodeMaxHeadingDepthExceeded = "MAX_HEADING_DEPTH_EXCEEDED"
+	ErrCodeMultipleLCADetected     = "MULTIPLE_LCA_DETECTED"
+	ErrCodeMergeConflict           = "MERGE_CONFLICT"
+	ErrCodeNoCommonAncestor        = "NO_COMMON_ANCESTOR"
+	ErrCodeInvalidCommitGraph      = "INVALID_COMMIT_GRAPH"
 
 	// Constantes para hallazgos de evaluación de reglas interdocumento.
 	RuleSeverityCritical     = "critical"

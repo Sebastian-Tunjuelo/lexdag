@@ -2,11 +2,11 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | En revisión |
+| Estado | Implementada |
 | Etapa | 4 — Hito `v0.1` (Diff LIS $O(n \log n)$, LCA Defensivo, 3-Way Merge, `RenderDocument` y Benchmarks) |
 | Tareas | ENG-040, ENG-041, ENG-042, ENG-043 |
 | Referencias | `.agents/CONTEXT.md` §2.1, §2.4, §4, §8, §9 (`D-07`, `D-09`), §11 · `GLOSSARY.md` · `docs/ARQUITECTURA.md` §2, §7 · `ADR-0001` · `ADR-0002` · `SPEC-02` · `SPEC-03` |
-| Aprobada por / fecha | — |
+| Aprobada por / fecha | Sebastián Tunjuelo / 2026-12-20 |
 
 ## 1. Contexto y objetivo
 
@@ -248,13 +248,12 @@ No aplica — paquete Go puro consumido por el CLI (`SPEC-05`) y el backend HTTP
 
 ## 11. Preguntas abiertas
 
-| # | Pregunta | Propuesta vigente | Responsable | Fecha límite | Bloquea |
-| - | -------- | ----------------- | ----------- | ------------ | ------- |
-| 1 | Incorporar `NO_COMMON_ANCESTOR` e `INVALID_COMMIT_GRAPH` al catálogo de códigos de error en `docs/ARQUITECTURA.md` §7 junto a `MULTIPLE_LCA_DETECTED` | Añadir ambos códigos (`409` / CLI y `422` / CLI) a `docs/ARQUITECTURA.md` §7 al aprobar `SPEC-04` para mantener trazabilidad completa en salidas `--json` y RFC 9457 | Líder del proyecto | Al aprobar `SPEC-04` | No |
-| 2 | Añadir `golang.org/x/perf/cmd/benchstat` a `tools.mod` y receta `just bench` en `justfile` | Fijar `benchstat` en `tools.mod` durante `ENG-043` y añadir receta `just bench` para ejecutar y comparar baselines de 1k y 10k cláusulas sin contaminar `go.mod` | Líder del proyecto | Al aprobar `SPEC-04` | No |
+Ninguna a la fecha de esta versión.
 
 ## 12. Registro de cambios
 
 | Fecha | Cambio | Motivo |
 | ----- | ------ | ------ |
 | 2026-12-20 | Creación en estado `En revisión` | Tarea `SPEC-04` del taskboard (`v0.1` — Etapa 4) |
+| 2026-12-20 | Aprobación humana (`NO_COMMON_ANCESTOR` e `INVALID_COMMIT_GRAPH` añadidos a `docs/ARQUITECTURA.md` §7 y `golang.org/x/perf/cmd/benchstat` fijado en `tools.mod` con receta `just bench`) y cambio de estado a `Aprobada` | Aprobación del líder humano |
+| 2026-12-20 | Implementación completa de `ENG-040..043` en `internal/domain/dag` (`errors.go`, `diff.go`, `lca.go`, `render.go`, `merge.go`, TDD `RF-1..RF-6`, propiedades `rapid` y benchmarks `testing.B` en 1k/10k cláusulas). Benchmarks (`-count=3`, AMD Ryzen 7 250): `ParseHashDiff1000` ~10.1 ms/op (7.0 MB/op), `ParseHashDiff10000` ~78.0 ms/op (71.8 MB/op), `ThreeWayMerge1000` ~3.6 ms/op (3.2 MB/op), `ThreeWayMerge10000` ~34.1 ms/op (31.5 MB/op). Verificado con `just ci` en verde | Cierre de implementación (`Implementada`) |
