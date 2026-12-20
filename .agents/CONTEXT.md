@@ -1,6 +1,6 @@
 # `lexdag` — Contexto raíz del proyecto
 
-> **Estado del proyecto al 2026-12-19.** Bootstrap SDD completado tras el Spike empírico en Go ([`spike/`](../spike/)). `ADR-0001..0004` redactados en estado `Proposed`. `SPEC-01` y `SPEC-02` en estado `Implementada` (`just ci` en verde + `FuzzParseDocument`); siguiente paso: redactar `SPEC-03`.
+> **Estado del proyecto al 2026-12-20.** Bootstrap SDD completado tras el Spike empírico en Go ([`spike/`](../spike/)). `ADR-0001..0004` redactados en estado `Proposed`. `SPEC-01`, `SPEC-02` y `SPEC-03` en estado `Implementada` (`just ci` en verde + fuzzing sin crashes); siguiente paso: revisar y aprobar `SPEC-04` y `SPEC-05`.
 >
 > **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-15`), pendientes (`P-1..P-3`) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
 >
