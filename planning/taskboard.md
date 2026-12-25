@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-20.** **Hito `v0.1` completado (`SPEC-01..SPEC-05` en estado `Implementada`).** `ADR-0001` y `ADR-0002` promovidos a `accepted`; `ADR-0003` y `ADR-0004` continúan en `proposed` para `v0.2`. Siguiente paso: redactar y revisar `SPEC-06` (inicio del hito `v0.2`).
+**Corte del 2026-12-25.** **Hito `v0.1` completado (`SPEC-01..SPEC-05`) y `SPEC-06..SPEC-08` (`v0.2` — Etapas 6, 7 y 8) `Implementada`.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. `ADR-0001` y `ADR-0002` en `accepted`; `ADR-0003` y `ADR-0004` continúan en `proposed` hasta `SPEC-12`. **`SPEC-09` en estado `Aprobada`** tras auditoría técnica; lista para iniciar `ENG-090..ENG-093`.
 
 ## Reglas del tablero
 
@@ -13,7 +13,9 @@
 
 ## En curso (máximo 3)
 
-Ninguna tarea en curso (hito `v0.1` cerrado; siguiente paso: redactar `SPEC-06`).
+| ID | Tarea | Depende de | Notas |
+| -- | ----- | ---------- | ----- |
+| *(vacío)* | — | — | Ninguna tarea `En curso` (lista `ENG-090` para iniciar) |
 
 ---
 
@@ -25,7 +27,12 @@ Ninguna tarea bloqueada.
 
 ## Por hacer — Próximo hito (`v0.2`)
 
-Hito `v0.1` completado. Redactar `SPEC-06` (*Just-in-Time*) según [`planning/pbp-development.md`](./pbp-development.md) §2 antes de iniciar tareas `ENG-06x`.
+| ID | Tarea | Depende de | Notas |
+| -- | ----- | ---------- | ----- |
+| ENG-090 | Servicio `minio` en `docker-compose.yml`, config `LEXDAG_S3_*`, migraciones `goose` `0006..0007` (`evidence_items`, `FORCE RLS`, append-only) y consultas `sqlc` | `SPEC-09` (`Aprobada`) | Lista para iniciar (`SPEC-09` §3 `RF-1`, §5.4, §6.1) |
+| ENG-091 | `internal/storage/blobs` (`BlobStore`, `S3Store` MinIO/R2, `MemoryStore`) y servicio `internal/evidence` (MIME, SHA-256 en servidor, auditoría Ed25519) | `ENG-090` | `SPEC-09` §3 `RF-2`, `RF-3`, `RF-4`, `RF-5` |
+| ENG-092 | Endpoints REST en `internal/httpapi` (`Huma v2` JSON + carga `multipart` y descarga `attachment` directas en `chi`, `MaxBodyBytes` por grupo) | `ENG-091` | `SPEC-09` §5.3 |
+| ENG-093 | Dataset CC BY 4.0 en `datasets/demo-v02/`, comando idempotente `lexdagd seed` + `just seed`, pruebas `RF-1..RF-7` (Postgres 17 + MinIO reales) y cierre atómico | `ENG-092` | `SPEC-09` §3 `RF-6`, `RF-7`, §9 |
 
 ---
 
@@ -64,3 +71,19 @@ Hito `v0.1` completado. Redactar `SPEC-06` (*Just-in-Time*) según [`planning/pb
 | ENG-051 | Subcomandos `check` (`DUPLICATE_DOC_KEY`, refs, `.lexdag/rules.yaml`), `keygen` (PEM PKCS#8 `0600` / PKIX `0644`) y `verify` (hashes y Ed25519 `v*` + anti-*backdating*) | 2026-12-20 |
 | ENG-052 | Subcomando `merge-driver` (protocolo Git `%O %A %B [%L] [%P]`, escritura atómica en `%A`, marcadores `(ours, base, theirs)` y modo *fail-closed*) | 2026-12-20 |
 | ENG-053 | Fixtures CC BY 4.0 en `datasets/demo-v01/`, tests `RF-1..RF-7` incl. integración `git merge` real, docs en `README.md` y `ADR-0001..0002` → `accepted` | 2026-12-20 |
+| SPEC-06 | Revisión y aprobación humana de `SPEC-06` (cierre de `P-1`, roles `lexdag_migrator`/`lexdag_app`, mapeo `uuid` → `github.com/google/uuid.UUID`) | 2026-12-20 |
+| ENG-060 | `docker-compose.yml` (`pgvector/pgvector:pg17`), `docker/postgres/init/01-roles.sql`, `.env.example`, `sqlc v1.31.1`/`goose v3.30.2`/`dlv v1.28.0` en `tools.mod` y recetas `justfile` | 2026-12-20 |
+| ENG-061 | Migraciones `goose` (`0001..0003`: 8 tablas núcleo, `FORCE RLS`, `audit_logs` inmutable con 3 triggers), `sqlc.yaml` v2 + reglas CEL `sqlc vet` y consultas SQL | 2026-12-20 |
+| ENG-062 | Auditoría pura Ed25519 (`internal/domain/dag/audit.go`) + `internal/storage/postgres` (`pool`, `tx`, `pre_tenant`, `audit` con `::text::jsonb` para `SimpleProtocol`) | 2026-12-20 |
+| ENG-063 | `cmd/guardrails check-guardrails` (incl. `select-star-prohibido`), skill `lexdag-guardrails`, tests `RF-1..RF-7` (Postgres 17 + `rapid`), CI Postgres 17 y cierre `P-1` → `D-16` | 2026-12-20 |
+| SPEC-07 | Revisión y aprobación humana de `SPEC-07` (matriz rol→scopes, `Argon2id` + semáforo, CSRF/proxy, 6 consultas `sqlc` y 8 códigos HTTP en `ARQUITECTURA.md` §7) | 2026-12-23 |
+| ENG-070 | Dominio puro RBAC/HITL (`internal/domain/governance`, `depguard` + `rapid`), `Argon2id` PHC con semáforo (`MaxConcurrent=2`) y tokens opacos/PATs `lxd_pat_`/`lxd_agt_` | 2026-12-23 |
+| ENG-071 | 6 consultas `sqlc` en `pre_tenant.sql` (sin nuevas migraciones) + `auth.Service` completo (login anti-enumeración, sesiones/PATs con throttling, invitaciones bajo `FORCE RLS`, auditoría Ed25519) | 2026-12-23 |
+| ENG-072 | `internal/httpapi` (`chi/v5` + `Huma v2`, RFC 9457, `/healthz` sin BD, `/openapi.json` 3.1, `/docs`, CSRF, `ResolveClientIP`, rate limiter perezoso, 10 endpoints `/api/v1/*`), `cmd/lexdagd` y `.env.example` | 2026-12-23 |
+| ENG-073 | Pruebas unitarias, `rapid`, integración HTTP + Postgres 17 real (`RF-1..RF-8` en verde con `-race`), `justfile` + `.github/workflows/ci.yml`, `govulncheck` limpio y cierre atómico SDD | 2026-12-23 |
+| SPEC-08 | Aprobación humana de `SPEC-08` y sus 5 concreciones (cierre de `P-2`, commit génesis `C0`, firmas duales, ramas de un solo segmento y límites `/parse`/`/format`) | 2026-12-23 |
+| ENG-080 | Migraciones `goose` `0004..0005` (`user_keys`, `repositories`, `commits`, `commit_documents`, `branches`, `FORCE RLS`, append-only) y consultas `sqlc` (`::text::jsonb`) | 2026-12-23 |
+| ENG-081 | Servicio `internal/repo` (`user_keys`/`server_keys`, commit génesis `C0`, ramas, `tree` manifest, commits firmados duales + CAS y verificación histórica) | 2026-12-23 |
+| ENG-082 | Endpoints REST `internal/httpapi` (`Huma v2`, `MapError` dominio/parser, `/api/v1/parse`, `/api/v1/format` con `MaxParseBytes` y rate limit) y `lexdagd server-keys list\|revoke` | 2026-12-23 |
+| ENG-083 | Pruebas `RF-1..RF-8` (`-race`, Postgres 17 real en `:5433`, concurrencia CAS, anti-*backdating*, cross-tenant `404`, `VerifyOrgAuditChain`), `justfile`/CI y cierre `P-2` → `D-17` | 2026-12-23 |
+| SPEC-09 | Auditoría técnica, correcciones (multipart `+64 KiB`, MIME textual, `CHECK NOT NULL`, `MaxBodyBytes`/deadlines) y aprobación humana de `SPEC-09` | 2026-12-25 |

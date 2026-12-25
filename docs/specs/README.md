@@ -11,3 +11,7 @@
 | [`SPEC-03`](./SPEC-03-terminos-hashing-v1-y-firmas-ed25519.md) | `terms:` Tipado Exacto, Reglas Interdocumento, Hashing `v1` y Firmas Ed25519 | **Implementada** | `v0.1` — Etapa 3 | `ENG-030`, `ENG-031`, `ENG-032`, `ENG-033` |
 | [`SPEC-04`](./SPEC-04-diff-lis-lca-merge-y-render.md) | Diff LIS $O(n \log n)$, LCA Defensivo, 3-Way Merge, `RenderDocument` y Benchmarks | **Implementada** | `v0.1` — Etapa 4 | `ENG-040`, `ENG-041`, `ENG-042`, `ENG-043` |
 | [`SPEC-05`](./SPEC-05-cli-local-y-git-merge-driver.md) | CLI Local y *Git Merge Driver* | **Implementada** | `v0.1` — Etapa 5 | `ENG-050`, `ENG-051`, `ENG-052`, `ENG-053` |
+| [`SPEC-06`](./SPEC-06-postgres-migraciones-rls-y-sqlc.md) | PostgreSQL, Migraciones `goose`, RLS (`memberships`) y `sqlc` | **Implementada** | `v0.2` — Etapa 6 | `ENG-060`, `ENG-061`, `ENG-062`, `ENG-063` |
+| [`SPEC-07`](./SPEC-07-auth-sesiones-pats-rbac-csrf-y-huma.md) | Autenticación (Sesiones Opacas), PATs, RBAC, CSRF y Huma v2 | **Implementada** | `v0.2` — Etapa 7 | `ENG-070`, `ENG-071`, `ENG-072`, `ENG-073` |
+| [`SPEC-08`](./SPEC-08-api-repos-ramas-commits-firmados-y-parse.md) | API de Repositorios, Ramas, Confirmaciones Firmadas, Claves Ed25519 y `/parse` `/format` | **Implementada** | `v0.2` — Etapa 8 | `ENG-080`, `ENG-081`, `ENG-082`, `ENG-083` |
+| [`SPEC-09`](./SPEC-09-evidencias-s3-minio-y-dataset-seed.md) | Evidencias Trazables en S3/MinIO y Dataset Demostrativo (`just seed`) | **Aprobada** | `v0.2` — Etapa 9 | `ENG-090`, `ENG-091`, `ENG-092`, `ENG-093` |

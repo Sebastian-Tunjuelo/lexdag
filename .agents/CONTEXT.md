@@ -1,8 +1,8 @@
 # `lexdag` — Contexto raíz del proyecto
 
-> **Estado del proyecto al 2026-12-20.** **Hito `v0.1` completado** (`SPEC-01..SPEC-05` en estado `Implementada`, CLI `lexdag` + *Git merge driver* validados con `git merge` real y `just ci` en verde). `ADR-0001` y `ADR-0002` promovidos a `Accepted`; `ADR-0003` y `ADR-0004` siguen en `Proposed`. Siguiente paso: redactar y revisar `SPEC-06` (`v0.2`).
+> **Estado del proyecto al 2026-12-25.** **Hito `v0.1` completado (`SPEC-01..SPEC-05`) y `SPEC-06..SPEC-08` (`v0.2` — Etapas 6, 7 y 8) `Implementada`.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`. `ADR-0001` y `ADR-0002` en `Accepted`; `ADR-0003` y `ADR-0004` siguen en `Proposed` hasta `SPEC-12`. Siguiente paso: implementar `SPEC-09` (`Aprobada`, `ENG-090..ENG-093`).
 >
-> **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-15`), pendientes (`P-1..P-3`) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
+> **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-17`), pendientes (`P-3`) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
 >
 > Estados: **Decidido** (vinculante) · **Propuesto** (vigente a falta de confirmación) · **Pendiente** (requiere decisión humana).
 >
@@ -20,8 +20,8 @@
 6. Tratamiento de datos, privacidad y seguridad
 7. Calidad, operación y metodología de desarrollo
 8. Métricas y analítica
-9. Registro de decisiones (`D-01..D-15`)
-10. Pendientes abiertos (`P-1..P-3`)
+9. Registro de decisiones (`D-01..D-17`)
+10. Pendientes abiertos (`P-3`)
 11. Convenciones para agentes
 
 ---
@@ -121,7 +121,7 @@ Estética *Warm Paper / Calm Editorial* (`#FAF8F4` lienzo, `#1E2028` tinta, `New
 
 ---
 
-## 9. Registro de decisiones (`D-01..D-15`)
+## 9. Registro de decisiones (`D-01..D-17`)
 
 > Cada entrada registra el **qué y por qué** de la decisión; los detalles técnicos (regex, SQL, firmas, algoritmos) viven únicamente en [`docs/ARQUITECTURA.md`](../docs/ARQUITECTURA.md) y [`docs/adr/`](../docs/adr/) para evitar duplicación.
 
@@ -142,15 +142,17 @@ Estética *Warm Paper / Calm Editorial* (`#FAF8F4` lienzo, `#1E2028` tinta, `New
 | D-13 | **RAG híbrido y evaluación honesta:** scan exacto `pgvector` v1 (org-scoped, clave única incl. `chunk_index`) + FTS `'spanish'`/`unaccent` + RRF; validación normalizada de salidas LLM en servidor; solo `terms:` emite `critical` automático; eval con *Full-Context baseline* (calidad, tokens, costo y latencia). | Decidido |
 | D-14 | **Fuente única de parsing en `web/`:** CodeMirror 6 conectado a `POST /parse` y `POST /format` autenticados en Go (con *debounce*); sin `react-markdown`/remark. | Decidido |
 | D-15 | **20 SPECs atómicas, `tools.mod` aislado y skills externas preinstaladas:** specs de 1–2 sesiones redactadas JIT (`SPEC-01` y `SPEC-02` primero); herramientas Go aisladas en `tools.mod` para no contaminar `go.mod` raíz; skills externas instaladas vía `skills-lock.json` (fuera de Git vía `.gitignore`) + `Context7 MCP` para APIs recientes. | Decidido |
+| D-16 | **Identidad multi-organización, roles BD y cierre de `P-1` (`SPEC-06`):** membresía `memberships(organization_id, user_id, role)`; sesiones humanas opacas a nivel de usuario; PATs acotados a una sola `organization_id` con `CHECK` anti-`agent` en BD (`pr:review`/`pr:merge`/`admin` prohibidos); `invitations` 100 % dentro de `FORCE RLS` (aceptación siempre exige `(org_id, token)`); pseudonimización Ley 1581 en `users` preservando `users.id`; recuperación solo manual/seed en demo v1; roles PostgreSQL `lexdag_migrator` y `lexdag_app` (sin `SUPERUSER` ni `BYPASSRLS`); y mapeo `uuid` en `sqlc` a `github.com/google/uuid.UUID`. | Decidido |
+| D-17 | **Política operativa de claves Ed25519 y cierre de `P-2` (`SPEC-08`):** `user_keys` acotadas por `(organization_id, user_id)` bajo `FORCE RLS` sin `DELETE` (solo revocación con `revoked_at`, `revoked_by`, `revocation_reason`), múltiples claves activas simultáneas y bloqueo estricto de `pat_agent` (`403 AGENT_ACTION_FORBIDDEN` + `audit_logs`); `server_keys` expuestas en solo lectura vía `GET /api/v1/server-keys` y revocables únicamente por operación de plataforma (`lexdagd server-keys revoke --key-id <hex>`); `POST .../commits` evalúa siempre `VerifyModeLive` y registra `server_received_at` (anti-*backdating*); verificación histórica (`GET .../commits/{hash}/verify` y `VerifyOrgAuditChain`) compara `server_received_at < revoked_at` / `created_at < revoked_at`. Además, todo repositorio nace con commit génesis `C0` firmado por servidor y rama `main` protegida, y las ramas usan un solo segmento URL sin `/` ni `..`. | Decidido |
 
 ---
 
-## 10. Pendientes abiertos (`P-1..P-3`)
+## 10. Pendientes abiertos (`P-3`)
+
+> `P-1` (invitaciones, membresía multi-organización y recuperación de cuenta) quedó **cerrado en `SPEC-06`** y promovido a **`D-16`**. `P-2` (política operativa de rotación y revocación de claves Ed25519) quedó **cerrado en `SPEC-08`** y promovido a **`D-17`** en §9.
 
 | # | Pendiente | Propuesta vigente | Spec que lo cierra | Responsable |
 |---|---|---|---|---|
-| P-1 | Modelo de invitaciones, membresía multi-organización y recuperación de cuenta | `(Propuesto)` Tabla `memberships(org_id, user_id, role)`, `sessions` a nivel de usuario verificadas contra `memberships(orgId)`, PATs acotados a una sola `org_id`, invitaciones por token hasheado de un solo uso y recuperación solo manual/seed en demo v1 | `SPEC-06` | Líder del proyecto |
-| P-2 | Política operativa de rotación y revocación de claves Ed25519 (autor y servidor) | `(Propuesto)` Múltiples claves activas por `key_id` con `revoked_at` en `user_keys` y `server_keys`; `POST .../commits` siempre rechaza claves revocadas y registra `server_received_at` (anti-*backdating*); verificación histórica compara `server_received_at < revoked_at`; `audit_logs` guarda `key_id` para rotación limpia | `SPEC-08` | Líder del proyecto |
 | P-3 | Autenticación del endpoint MCP remoto `/mcp` (OAuth 2.1 vs. PAT `kind=agent`) | `(Propuesto)` PAT `kind=agent` por header `Authorization: Bearer` en v0.3; OAuth 2.1 solo si se requiere conectar Claude.ai remoto | `SPEC-16` | Líder del proyecto |
 
 ---
