@@ -35,4 +35,4 @@ Lee estos documentos antes de trabajar. Ante cualquier conflicto, **manda el doc
 - Metodología base global: `sdd-playbook`.
 - Skills propias en `.agents/skills/`:
   - `lexdag-spec` — redacción, auditoría y validación de `SPEC-NN` (`just check-spec` a partir de `SPEC-01`).
-  - `lexdag-guardrails` *(pendiente de crear en `SPEC-06`)* — compuertas de arquitectura/SDD complementando `depguard` y `sqlc vet` (`check-spec` inicia en `SPEC-01`).
+  - `lexdag-guardrails` — compuertas de arquitectura/SDD (`check-guardrails`), complementando `depguard`, `sqlc vet` y `check-spec`.
