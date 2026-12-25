@@ -1,0 +1,503 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  GitBranch,
+  RefreshCw,
+  Terminal,
+} from "lucide-react";
+import {
+  createPRReview,
+  getPR,
+  getPRDiff,
+  mergePR,
+  retryPRChecks,
+  syncPR,
+  type MergePRResponse,
+  type PRDetail,
+  type ReviewDecision,
+} from "@/lib/api/client";
+import {
+  conflictKindLabel,
+  isApiProblemError,
+  type GateFailureDetail,
+  type TreeConflictDetail,
+} from "@/lib/api/errors";
+import { canWriteRole, formatDateTime, prStatusLabel, shortHash } from "@/lib/utils";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CopyButton } from "@/components/CopyButton";
+import { MergeGatesBar } from "@/components/MergeGatesBar";
+import { PRChecksTab } from "@/components/PRChecksTab";
+import { PRCitationsTab } from "@/components/PRCitationsTab";
+import { PRDiffTab } from "@/components/PRDiffTab";
+import { PRGovernanceTab } from "@/components/PRGovernanceTab";
+
+interface PRDetailViewProps {
+  orgId: string;
+  repoId: string;
+  prId: string;
+  activeRole?: string;
+  onResetPRSelection: () => void;
+}
+
+function shouldPollChecks(pr: PRDetail | undefined): boolean {
+  if (!pr || pr.status !== "open") return false;
+  const checks = pr.checks ?? [];
+  return checks.some((c) => c.status === "pending" || c.status === "running");
+}
+
+function statusBadgeVariant(status: string) {
+  switch (status) {
+    case "open":
+      return "info" as const;
+    case "merged":
+      return "success" as const;
+    default:
+      return "neutral" as const;
+  }
+}
+
+export function PRDetailView({
+  orgId,
+  repoId,
+  prId,
+  activeRole,
+  onResetPRSelection,
+}: PRDetailViewProps) {
+  const queryClient = useQueryClient();
+
+  const [activeTab, setActiveTab] = useState("diff");
+  const [syncPending, setSyncPending] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncConflicts, setSyncConflicts] = useState<TreeConflictDetail[]>([]);
+
+  const [retryPending, setRetryPending] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
+  const [retrySuccess, setRetrySuccess] = useState<string | null>(null);
+
+  const [reviewPending, setReviewPending] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewErrorStatus, setReviewErrorStatus] = useState<number | undefined>();
+  const [reviewSuccess, setReviewSuccess] = useState<string | null>(null);
+
+  const [mergePending, setMergePending] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const [mergeFailedGates, setMergeFailedGates] = useState<GateFailureDetail[]>([]);
+  const [mergeConflicts, setMergeConflicts] = useState<TreeConflictDetail[]>([]);
+  const [mergeResult, setMergeResult] = useState<MergePRResponse | null>(null);
+
+  // Reinicia mensajes transitorios al cambiar de PR.
+  useEffect(() => {
+    setSyncNotice(null);
+    setSyncError(null);
+    setSyncConflicts([]);
+    setRetryError(null);
+    setRetrySuccess(null);
+    setReviewError(null);
+    setReviewErrorStatus(undefined);
+    setReviewSuccess(null);
+    setMergeError(null);
+    setMergeFailedGates([]);
+    setMergeConflicts([]);
+    setMergeResult(null);
+  }, [orgId, repoId, prId]);
+
+  const prQuery = useQuery({
+    queryKey: ["pr-detail", orgId, repoId, prId],
+    queryFn: () => getPR(orgId, repoId, prId),
+    refetchInterval: (query) => (shouldPollChecks(query.state.data) ? 5000 : false),
+  });
+
+  const diffQuery = useQuery({
+    queryKey: ["pr-diff", orgId, repoId, prId, prQuery.data?.head_commit_hash],
+    queryFn: () => getPRDiff(orgId, repoId, prId),
+    enabled: Boolean(prQuery.data),
+  });
+
+  const invalidatePR = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["pr-detail", orgId, repoId, prId] }),
+      queryClient.invalidateQueries({ queryKey: ["pr-diff", orgId, repoId, prId] }),
+      queryClient.invalidateQueries({ queryKey: ["prs", orgId, repoId] }),
+    ]);
+  };
+
+  const handleRefresh = () => {
+    void invalidatePR();
+  };
+
+  const handleSync = async () => {
+    setSyncPending(true);
+    setSyncNotice(null);
+    setSyncError(null);
+    setSyncConflicts([]);
+    try {
+      const res = await syncPR(orgId, repoId, prId);
+      if (res.synced) {
+        setSyncNotice(
+          `Rama sincronizada con main (nuevo head ${shortHash(res.commit_hash, 12)}). Esta actualización exige una nueva aprobación humana antes de fusionar.`,
+        );
+      } else {
+        setSyncNotice("La rama origen ya estaba al día respecto a main.");
+      }
+      await invalidatePR();
+    } catch (err) {
+      if (isApiProblemError(err)) {
+        setSyncError(err.detail);
+        if (err.conflicts.length > 0) {
+          setSyncConflicts(err.conflicts);
+        }
+      } else {
+        setSyncError("No fue posible sincronizar la rama con main.");
+      }
+    } finally {
+      setSyncPending(false);
+    }
+  };
+
+  const handleRetryChecks = async () => {
+    setRetryPending(true);
+    setRetryError(null);
+    setRetrySuccess(null);
+    try {
+      const res = await retryPRChecks(orgId, repoId, prId);
+      setRetrySuccess(
+        res.all_resolved
+          ? "Verificaciones re-ejecutadas y resueltas para el par vigente."
+          : "Verificaciones re-ejecutadas; todavía existen checks pendientes o con hallazgos.",
+      );
+      await invalidatePR();
+    } catch (err) {
+      if (isApiProblemError(err)) {
+        setRetryError(err.detail);
+      } else {
+        setRetryError("No se pudieron re-ejecutar las verificaciones.");
+      }
+    } finally {
+      setRetryPending(false);
+    }
+  };
+
+  const handleSubmitReview = async (
+    decision: ReviewDecision,
+    comment: string,
+  ): Promise<boolean> => {
+    const pr = prQuery.data;
+    if (!pr) return false;
+    setReviewPending(true);
+    setReviewError(null);
+    setReviewErrorStatus(undefined);
+    setReviewSuccess(null);
+    try {
+      await createPRReview(orgId, repoId, prId, {
+        commit_hash: pr.head_commit_hash,
+        decision,
+        comment,
+      });
+      setReviewSuccess(
+        decision === "approved"
+          ? "Aprobación humana registrada sobre el head vigente."
+          : "Solicitud de cambios registrada sobre el head vigente.",
+      );
+      await invalidatePR();
+      return true;
+    } catch (err) {
+      if (isApiProblemError(err)) {
+        setReviewError(err.detail);
+        setReviewErrorStatus(err.status);
+      } else {
+        setReviewError("No fue posible registrar la revisión.");
+      }
+      return false;
+    } finally {
+      setReviewPending(false);
+    }
+  };
+
+  const handleConfirmMerge = async (message: string): Promise<boolean> => {
+    setMergePending(true);
+    setMergeError(null);
+    setMergeFailedGates([]);
+    setMergeConflicts([]);
+    try {
+      const res = await mergePR(orgId, repoId, prId, message);
+      setMergeResult(res);
+      await invalidatePR();
+      return true;
+    } catch (err) {
+      if (isApiProblemError(err)) {
+        setMergeError(err.detail);
+        setMergeFailedGates(err.failedGates);
+        setMergeConflicts(err.conflicts);
+      } else {
+        setMergeError("No fue posible fusionar la propuesta en main.");
+      }
+      await invalidatePR();
+      return false;
+    } finally {
+      setMergePending(false);
+    }
+  };
+
+  if (prQuery.isLoading) {
+    return (
+      <div className="space-y-4" aria-busy="true" aria-label="Cargando detalle de propuesta">
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (prQuery.isError) {
+    const err = prQuery.error;
+    const is404 = isApiProblemError(err) && err.status === 404;
+    return (
+      <Alert variant="danger" role="alert">
+        <AlertTitle>
+          {is404
+            ? "Propuesta de cambio no encontrada"
+            : "Error al cargar la propuesta"}
+        </AlertTitle>
+        <AlertDescription className="space-y-3">
+          <p>
+            {isApiProblemError(err)
+              ? err.detail
+              : "No fue posible consultar el detalle de la propuesta."}
+          </p>
+          <Button variant="outline" size="sm" onClick={onResetPRSelection}>
+            Volver al listado válido
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  const pr = prQuery.data;
+  if (!pr) return null;
+
+  const canSync = pr.status === "open" && canWriteRole(activeRole);
+
+  return (
+    <section
+      aria-label={`Propuesta de cambio #${pr.pr_number}`}
+      className="space-y-4"
+    >
+      <header className="rounded-lg border border-[#C8C0B2] bg-white p-5 shadow-[0_1px_2px_rgba(30,32,40,0.04)]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-sm text-[#545863]">
+                #{pr.pr_number}
+              </span>
+              <Badge variant={statusBadgeVariant(pr.status)}>
+                {prStatusLabel(pr.status)}
+              </Badge>
+              <span className="inline-flex items-center gap-1 rounded bg-[#F3EFE7] px-2 py-0.5 font-mono text-xs text-[#1E2028]">
+                <GitBranch className="h-3 w-3 text-[#545863]" aria-hidden="true" />
+                {pr.source_branch} → {pr.target_branch}
+              </span>
+            </div>
+            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1E2028]">
+              {pr.title}
+            </h1>
+            {pr.description ? (
+              <p className="max-w-[75ch] text-sm leading-relaxed text-[#545863]">
+                {pr.description}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+              disabled={prQuery.isFetching}
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${prQuery.isFetching ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              Actualizar
+            </Button>
+            {canSync ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleSync()}
+                disabled={syncPending}
+              >
+                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                {syncPending ? "Sincronizando…" : "Sincronizar con main"}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[#EFEAE0] pt-3 text-xs text-[#545863]">
+          <span className="inline-flex items-center gap-1">
+            Head vigente:{" "}
+            <code className="font-mono text-[#1E2028]" title={pr.head_commit_hash}>
+              {shortHash(pr.head_commit_hash, 12)}
+            </code>
+            <CopyButton
+              value={pr.head_commit_hash}
+              label="Copiar head_commit_hash"
+            />
+          </span>
+          <span>Actualizada: {formatDateTime(pr.updated_at)}</span>
+        </div>
+      </header>
+
+      {syncNotice ? (
+        <Alert variant="info" aria-live="polite">
+          <AlertDescription>{syncNotice}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {syncError ? (
+        <Alert variant="danger" role="alert" aria-live="assertive">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="w-full space-y-2">
+              <AlertTitle>
+                {syncConflicts.length > 0
+                  ? "Conflicto al sincronizar con main (409 MERGE_CONFLICT)"
+                  : "Error al sincronizar con main"}
+              </AlertTitle>
+              <AlertDescription className="space-y-3">
+                <p>{syncError}</p>
+                {syncConflicts.length > 0 ? (
+                  <>
+                    <div className="space-y-2">
+                      {syncConflicts.map((c, idx) => (
+                        <div
+                          key={`${c.doc_key}-${c.kind}-${c.target}-${idx}`}
+                          className="rounded-md border border-[#D99B9B] bg-white p-3 text-xs text-[#1E2028]"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="danger">
+                              {conflictKindLabel(c.kind)}
+                            </Badge>
+                            <span className="font-mono font-semibold">
+                              {c.doc_key || ".lexdag/rules.yaml"}
+                            </span>
+                            {c.target ? (
+                              <span className="font-mono text-[#545863]">
+                                objetivo: {c.target}
+                              </span>
+                            ) : null}
+                          </div>
+                          <dl className="mt-2 grid gap-2 sm:grid-cols-3">
+                            <div className="rounded bg-[#F3EFE7] p-2">
+                              <dt className="font-semibold text-[#545863]">Base (LCA)</dt>
+                              <dd className="mt-0.5 whitespace-pre-wrap font-mono break-words">
+                                {c.base || "—"}
+                              </dd>
+                            </div>
+                            <div className="rounded bg-[#EAF4EE] p-2">
+                              <dt className="font-semibold text-[#165435]">ours</dt>
+                              <dd className="mt-0.5 whitespace-pre-wrap font-mono break-words">
+                                {c.ours || "—"}
+                              </dd>
+                            </div>
+                            <div className="rounded bg-[#FAEDED] p-2">
+                              <dt className="font-semibold text-[#7D1F1F]">theirs</dt>
+                              <dd className="mt-0.5 whitespace-pre-wrap font-mono break-words">
+                                {c.theirs || "—"}
+                              </dd>
+                            </div>
+                          </dl>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="flex items-center gap-1.5 text-xs">
+                      <Terminal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        Resuelve en CLI con{" "}
+                        <code className="font-mono">lexdag pr sync</code> y{" "}
+                        <code className="font-mono">lexdag commit --sign</code>.
+                      </span>
+                    </p>
+                  </>
+                ) : null}
+              </AlertDescription>
+            </div>
+          </div>
+        </Alert>
+      ) : null}
+
+      <MergeGatesBar gates={pr.gates} prStatus={pr.status} />
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="diff">Cambios</TabsTrigger>
+          <TabsTrigger value="citations">
+            Citas y evidencias ({(pr.citations ?? []).length})
+          </TabsTrigger>
+          <TabsTrigger value="checks">
+            Verificaciones ({(pr.checks ?? []).length})
+          </TabsTrigger>
+          <TabsTrigger value="hitl">Revisión y fusión (HITL)</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="diff">
+          <PRDiffTab
+            orgId={orgId}
+            repoId={repoId}
+            pr={pr}
+            diff={diffQuery.data}
+            loading={diffQuery.isLoading}
+            errorMessage={
+              diffQuery.isError
+                ? isApiProblemError(diffQuery.error)
+                  ? diffQuery.error.detail
+                  : "No fue posible obtener el diff."
+                : null
+            }
+          />
+        </TabsContent>
+
+        <TabsContent value="citations">
+          <PRCitationsTab orgId={orgId} repoId={repoId} pr={pr} />
+        </TabsContent>
+
+        <TabsContent value="checks">
+          <PRChecksTab
+            pr={pr}
+            activeRole={activeRole}
+            retrying={retryPending}
+            retryError={retryError}
+            retrySuccess={retrySuccess}
+            onRetryChecks={() => void handleRetryChecks()}
+          />
+        </TabsContent>
+
+        <TabsContent value="hitl">
+          <PRGovernanceTab
+            pr={pr}
+            activeRole={activeRole}
+            reviewPending={reviewPending}
+            reviewError={reviewError}
+            reviewErrorStatus={reviewErrorStatus}
+            reviewSuccess={reviewSuccess}
+            mergePending={mergePending}
+            mergeError={mergeError}
+            mergeFailedGates={mergeFailedGates}
+            mergeConflicts={mergeConflicts}
+            mergeResult={mergeResult}
+            onSubmitReview={handleSubmitReview}
+            onConfirmMerge={handleConfirmMerge}
+            onRefresh={handleRefresh}
+          />
+        </TabsContent>
+      </Tabs>
+    </section>
+  );
+}

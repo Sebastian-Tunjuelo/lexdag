@@ -6,7 +6,7 @@ Sistema open-source en Go de **control de versiones verificable para documentos 
 
 ## Estado actual
 
-Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hito **`v0.1` completado** (núcleo determinístico en Go + CLI local `lexdag` + *Git merge driver*, `ADR-0001` y `ADR-0002` en estado `accepted`).
+Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hitos **`v0.1` (`SPEC-01..SPEC-05`) y `v0.2` (`SPEC-06..SPEC-12`) completados**; **`ADR-0001..ADR-0004` en estado `accepted`**. Siguiente paso: `v0.3` (`SPEC-13`: Outbox resiliente).
 
 - Arquitectura técnica: [`docs/ARQUITECTURA.md`](./docs/ARQUITECTURA.md)
 - Roadmap por hitos (`v0.1`..`v1.0`): [`planning/pbp-development.md`](./planning/pbp-development.md)
@@ -14,7 +14,7 @@ Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hi
 - Lenguaje ubicuo: [`GLOSSARY.md`](./GLOSSARY.md)
 - Seguridad y modelo de amenazas: [`SECURITY.md`](./SECURITY.md)
 
-## Uso del CLI (`v0.1`)
+## Uso del CLI (`v0.1` local + `v0.2` remoto)
 
 Requiere Go `1.27+`. Compila el binario único:
 
@@ -22,7 +22,7 @@ Requiere Go `1.27+`. Compila el binario único:
 go build -o lexdag ./cmd/lexdag
 ```
 
-Subcomandos disponibles (todos soportan `--json` y códigos de salida determinísticos: `0` éxito, `1` hallazgo/conflicto/diferencia de dominio, `2` error de invocación o E/S):
+Subcomandos locales `v0.1` (todos soportan `--json` y códigos de salida determinísticos: `0` éxito, `1` hallazgo/conflicto/diferencia de dominio, `2` error de invocación o E/S):
 
 ```bash
 lexdag fmt [--write|-w | --check] <ruta...|->
@@ -34,7 +34,21 @@ lexdag verify [rutas...] [--rules <path>] [--expected-hash <sha256>]
 lexdag merge-driver <base:%O> <ours:%A> <theirs:%B> [marker-size:%L] [pathname:%P]
 ```
 
-> Por diseño *human-in-the-loop* (`ADR-0003`), el CLI **no** incluye `approve`, `merge`, `push`, `pull` ni `clone`.
+Subcomandos remotos `v0.2` contra `lexdagd` (autenticación exclusivamente con PAT guardado en el keychain del SO o `LEXDAG_TOKEN`; metadatos no sensibles en `config.json` `0600`):
+
+```bash
+lexdag auth login --server <url> [--token-stdin] [--repo <uuid|slug>] [--key <priv.pem>]
+lexdag auth status | logout | keys register|list|revoke
+lexdag repo create|list|view|update
+lexdag branch create|list|view|delete
+lexdag commit --branch <rama> -m <msg> [--sign] [--key <priv.pem>] [--delete <doc_key>...] [--rules <path> | --delete-rules] [rutas...]
+lexdag blame <doc_key> [<clause_id>] [--branch <rama>] [--limit <n>]
+lexdag evidence add-clause-ref|upload|list|view|download
+lexdag pr create|list|view|update|diff|sync|citation add|list|remove|checks [--retry]|gates
+lexdag verify --remote-commit <commit-hash> [--repo <uuid|slug>]
+```
+
+> Por diseño *human-in-the-loop* (`ADR-0003`), el CLI **no** incluye `approve`, `merge`, `review`, `push`, `pull` ni `clone`. La aprobación y fusión de PRs se realizan únicamente desde la interfaz web.
 
 ### Ejemplo con los fixtures demostrativos (`datasets/demo-v01/`)
 
@@ -69,7 +83,20 @@ just check-spec  # Validar especificaciones SDD en docs/specs/
 just lint        # Ejecutar golangci-lint v2 (incluye depguard)
 just test        # Ejecutar pruebas con -race
 just vuln        # Ejecutar govulncheck vía tools.mod aislado
-just ci          # Ejecutar todas las compuertas locales
+just ci             # Ejecutar todas las compuertas locales Go
+just web-install    # Instalar dependencias de web/ con npm ci
+just web-gen-api    # Regenerar OpenAPI 3.1 offline (lexdagd openapi) y schema.d.ts
+just web-dev        # Levantar UI web de gobernanza HITL en http://localhost:5173
+just web-ci         # Verificar no-drift OpenAPI, typecheck, Vitest y build de web/
+```
+
+## Interfaz web mínima de gobernanza HITL (`web/`, `v0.2`)
+
+Aplicación React 19 + Vite + TypeScript estricto + Tailwind CSS v4 + `shadcn/ui` en estética *Warm Paper* (fuentes `Newsreader`, `DM Sans` y `JetBrains Mono` autoalojadas para operar offline). Consume `lexdagd` mediante proxy local (`/api` y `/healthz`), cookies *first-party* `HttpOnly` y cabecera `X-LexDAG-CSRF: 1`, sin almacenamiento de sesiones en `localStorage` ni segundo parser Markdown en JavaScript.
+
+```bash
+go run ./cmd/lexdagd openapi --out web/src/lib/api/openapi.json
+just web-dev
 ```
 
 ## Licencias y contribuciones

@@ -82,14 +82,50 @@ sqlc-vet:
 # Ejecuta pruebas de integración contra PostgreSQL 17 y MinIO reales
 [windows]
 test-integration:
-    $env:LEXDAG_REQUIRE_DB_TESTS = "1"; $env:LEXDAG_REQUIRE_S3_TESTS = "1"; $env:LEXDAG_TEST_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_TEST_MIGRATOR_DSN = "{{migrator_dsn}}"; $env:LEXDAG_TEST_SUPERUSER_DSN = "{{superuser_dsn}}"; $env:LEXDAG_TEST_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_TEST_S3_REGION = "{{s3_region}}"; $env:LEXDAG_TEST_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_TEST_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_TEST_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/seed/... ./cmd/lexdagd/...
+    $env:LEXDAG_REQUIRE_DB_TESTS = "1"; $env:LEXDAG_REQUIRE_S3_TESTS = "1"; $env:LEXDAG_TEST_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_TEST_MIGRATOR_DSN = "{{migrator_dsn}}"; $env:LEXDAG_TEST_SUPERUSER_DSN = "{{superuser_dsn}}"; $env:LEXDAG_TEST_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_TEST_S3_REGION = "{{s3_region}}"; $env:LEXDAG_TEST_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_TEST_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_TEST_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
 
 [unix]
 test-integration:
-    LEXDAG_REQUIRE_DB_TESTS=1 LEXDAG_REQUIRE_S3_TESTS=1 LEXDAG_TEST_APP_DSN="{{app_dsn}}" LEXDAG_TEST_MIGRATOR_DSN="{{migrator_dsn}}" LEXDAG_TEST_SUPERUSER_DSN="{{superuser_dsn}}" LEXDAG_TEST_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_TEST_S3_REGION="{{s3_region}}" LEXDAG_TEST_S3_BUCKET="{{s3_bucket}}" LEXDAG_TEST_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_TEST_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/seed/... ./cmd/lexdagd/...
+    LEXDAG_REQUIRE_DB_TESTS=1 LEXDAG_REQUIRE_S3_TESTS=1 LEXDAG_TEST_APP_DSN="{{app_dsn}}" LEXDAG_TEST_MIGRATOR_DSN="{{migrator_dsn}}" LEXDAG_TEST_SUPERUSER_DSN="{{superuser_dsn}}" LEXDAG_TEST_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_TEST_S3_REGION="{{s3_region}}" LEXDAG_TEST_S3_BUCKET="{{s3_bucket}}" LEXDAG_TEST_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_TEST_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
 
 # Ejecuta el pipeline local completo equivalente a CI
 ci: check-spec check-guardrails sqlc-vet lint test vuln
+
+# Instala dependencias de la UI web con lockfile determinístico
+web-install:
+    npm --prefix web ci
+
+# Regenera el esquema OpenAPI 3.1 offline y los tipos TypeScript de web/
+web-gen-api:
+    go run ./cmd/lexdagd openapi --out web/src/lib/api/openapi.json
+    npm --prefix web run gen:api
+
+# Verifica que web/src/lib/api/openapi.json no tenga drift respecto a lexdagd
+[windows]
+web-check-api-drift:
+    $tmp = [System.IO.Path]::GetTempFileName(); try { go run ./cmd/lexdagd openapi --out $tmp; $a = Get-Content -Raw $tmp; $b = Get-Content -Raw "web/src/lib/api/openapi.json"; if ($a -ne $b) { Write-Error "openapi.json tiene drift; ejecuta: just web-gen-api"; exit 1 } } finally { Remove-Item -Force -ErrorAction SilentlyContinue $tmp }
+
+[unix]
+web-check-api-drift:
+    tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT; go run ./cmd/lexdagd openapi --out "$tmp"; diff -u web/src/lib/api/openapi.json "$tmp"
+
+# Levanta el servidor de desarrollo Vite con proxy local hacia lexdagd
+web-dev:
+    npm --prefix web run dev
+
+# Ejecuta pruebas unitarias y de componentes de web/ (Vitest)
+web-test:
+    npm --prefix web test
+
+# Compila la aplicación web en web/dist/
+web-build:
+    npm --prefix web run build
+
+# Ejecuta todas las compuertas CI del frontend web/
+web-ci: web-check-api-drift
+    npm --prefix web run typecheck
+    npm --prefix web test
+    npm --prefix web run build
 
 # Ejecuta benchmarks del núcleo (1k y 10k cláusulas) en formato compatible con benchstat
 bench:

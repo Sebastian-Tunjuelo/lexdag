@@ -31,7 +31,7 @@ var (
 	sqlcRulesKeyRe  = regexp.MustCompile(`(?m)^rules\s*:`)
 	sqlcSQLRulesRe  = regexp.MustCompile(`(?m)^\s+rules\s*:`)
 	sqlcRuleItemRe  = regexp.MustCompile(`(?m)^\s+-\s+name\s*:\s*\S+`)
-	forbiddenWebDep = regexp.MustCompile(`^(react-markdown|remark|remark-.+|rehype|rehype-.+)$`)
+	forbiddenWebDep = regexp.MustCompile(`^(react-markdown|remark|remark-.+|rehype|rehype-.+|marked|markdown-it|showdown|micromark)$`)
 
 	rlsExceptions = map[string]bool{
 		"memberships":            true,
@@ -42,6 +42,7 @@ var (
 	forbiddenCLICommands = map[string]bool{
 		"approve": true,
 		"merge":   true,
+		"review":  true,
 		"push":    true,
 		"pull":    true,
 		"clone":   true,

@@ -107,4 +107,43 @@ jobs:
         run: go tool -modfile tools.mod goose -dir internal/storage/postgres/migrations postgres "$LEXDAG_TEST_MIGRATOR_DSN" up
 
       - name: Pruebas de integración PostgreSQL y MinIO con -race
-        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/seed/... ./cmd/lexdagd/...
+        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+
+  web:
+    name: UI Web (OpenAPI no-drift, typecheck, Vitest y build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Go desde go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Verificar ausencia de drift en openapi.json
+        run: |
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          go run ./cmd/lexdagd openapi --out "$tmp"
+          diff -u web/src/lib/api/openapi.json "$tmp"
+
+      - name: Instalar dependencias (npm ci)
+        run: npm --prefix web ci
+
+      - name: Typecheck TypeScript
+        run: npm --prefix web run typecheck
+
+      - name: Pruebas Vitest (RF-2..RF-6)
+        run: npm --prefix web test
+
+      - name: Compilar bundle de producción
+        run: npm --prefix web run build

@@ -156,3 +156,54 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 
 	return s, nil
 }
+
+// BuildOpenAPIJSON serializa de forma determinística el esquema OpenAPI 3.1 completo
+// de lexdagd sin requerir PostgreSQL, MinIO ni variables de entorno secretas.
+func BuildOpenAPIJSON() ([]byte, error) {
+	InstallHumaErrorFactory()
+
+	r := chi.NewRouter()
+	humaCfg := huma.DefaultConfig("lexdag API", "0.2.0")
+	humaCfg.OpenAPIPath = "/openapi"
+	humaCfg.DocsPath = ""
+	humaCfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"sessionCookie": {
+			Type:        "apiKey",
+			In:          "cookie",
+			Name:        auth.SessionCookieName,
+			Description: "Sesión humana opaca almacenada en base de datos (sin JWT). Escrituras exigen Origin permitido y cabecera X-LexDAG-CSRF: 1.",
+		},
+		"bearerAuth": {
+			Type:         "http",
+			Scheme:       "bearer",
+			BearerFormat: "PAT",
+			Description:  "Personal Access Token (lxd_pat_... o lxd_agt_...) acotado a una única organización.",
+		},
+	}
+
+	s := &Server{
+		Router: r,
+		API:    humachi.New(r, humaCfg),
+		cfg: ServerConfig{
+			MaxBodyBytes:     defaultMaxBodyBytes,
+			MaxParseBytes:    defaultMaxParseBytes,
+			MaxEvidenceBytes: evidence.DefaultMaxEvidenceBytes,
+		},
+	}
+
+	s.registerAuthRoutes()
+	s.registerPATRoutes()
+	s.registerInvitationRoutes()
+	s.registerParseRoutes()
+	s.registerKeyRoutes()
+	s.registerRepoRoutes()
+	s.registerCommitRoutes()
+	s.registerEvidenceRoutes()
+	s.registerPRRoutes()
+
+	data, err := json.MarshalIndent(s.API.OpenAPI(), "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}

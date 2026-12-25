@@ -14,6 +14,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if len(os.Args) >= 2 && os.Args[1] == "openapi" {
+		if err := RunOpenAPICommand(os.Args[2:], os.Stdout); err != nil {
+			logger.Error("comando openapi falló", slog.String("error", err.Error()))
+			os.Exit(1)
+		}
+		return
+	}
+
 	if len(os.Args) >= 2 && os.Args[1] == "server-keys" {
 		if err := RunServerKeysCommand(ctx, os.Args[2:], os.Getenv, os.Stdout); err != nil {
 			logger.Error("comando server-keys falló", slog.String("error", err.Error()))

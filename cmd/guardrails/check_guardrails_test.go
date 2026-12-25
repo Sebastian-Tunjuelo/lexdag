@@ -132,6 +132,20 @@ func bad() *cobra.Command {
 			}
 			assertViolationRule(t, v, "cli-comando-prohibido")
 		})
+		t.Run("cli-comando-prohibido review", func(t *testing.T) {
+			tmp := t.TempDir()
+			writeTempFile(t, tmp, "internal/cli/bad_review.go", `package cli
+import "github.com/spf13/cobra"
+func bad() *cobra.Command {
+	return &cobra.Command{Use: "review [pr]", Aliases: []string{"rev"}}
+}
+`)
+			v, err := CheckGuardrails(tmp)
+			if err != nil {
+				t.Fatalf("CheckGuardrails error: %v", err)
+			}
+			assertViolationRule(t, v, "cli-comando-prohibido")
+		})
 
 		// 7. Caso negativo: sqlc.yaml inválido.
 		t.Run("sqlc-config-invalida", func(t *testing.T) {
@@ -154,6 +168,17 @@ func bad() *cobra.Command {
 			}
 			assertViolationRule(t, v, "web-dependencia-prohibida")
 		})
+		for _, dep := range []string{"marked", "markdown-it", "showdown", "micromark"} {
+			t.Run("web-dependencia-prohibida-"+dep, func(t *testing.T) {
+				tmp := t.TempDir()
+				writeTempFile(t, tmp, "web/package.json", `{"dependencies":{"react":"19.0.0","`+dep+`":"1.0.0"}}`)
+				v, err := CheckGuardrails(tmp)
+				if err != nil {
+					t.Fatalf("CheckGuardrails error: %v", err)
+				}
+				assertViolationRule(t, v, "web-dependencia-prohibida")
+			})
+		}
 
 		// 9. Caso negativo: SELECT * o RETURNING * en consultas SQL crudas (sqlc v1.31.1 expande * antes de vet).
 		t.Run("select-star-prohibido", func(t *testing.T) {

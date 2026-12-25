@@ -16,3 +16,5 @@
 | [`SPEC-08`](./SPEC-08-api-repos-ramas-commits-firmados-y-parse.md) | API de Repositorios, Ramas, Confirmaciones Firmadas, Claves Ed25519 y `/parse` `/format` | **Implementada** | `v0.2` — Etapa 8 | `ENG-080`, `ENG-081`, `ENG-082`, `ENG-083` |
 | [`SPEC-09`](./SPEC-09-evidencias-s3-minio-y-dataset-seed.md) | Evidencias Trazables en S3/MinIO y Dataset Demostrativo (`just seed`) | **Implementada** | `v0.2` — Etapa 9 | `ENG-090`, `ENG-091`, `ENG-092`, `ENG-093` |
 | [`SPEC-10`](./SPEC-10-prs-conflictos-sync-y-merge-gates.md) | Propuestas de Cambio (PRs), Sincronización con Conflictos y 4 Compuertas de Fusión (Merge Gates) con CAS | **Implementada** | `v0.2` — Etapa 10 | `ENG-100`, `ENG-101`, `ENG-102`, `ENG-103` |
+| [`SPEC-11`](./SPEC-11-cli-remota.md) | CLI Remota (`lexdag` ↔ `lexdagd`) | **Implementada** | `v0.2` — Etapa 11 | `ENG-110`, `ENG-111`, `ENG-112`, `ENG-113` |
+| [`SPEC-12`](./SPEC-12-ui-web-minima-gobernanza-hitl.md) | UI Web Mínima de Gobernanza HITL (*Warm Paper* Base) | **Implementada** | `v0.2` — Etapa 12 | `ENG-120`, `ENG-121`, `ENG-122`, `ENG-123` |

@@ -1,0 +1,6964 @@
+{
+  "components": {
+    "schemas": {
+      "AcceptInvitationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AcceptInvitationInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "description": "Nombre visible para usuario nuevo.",
+            "maxLength": 120,
+            "type": "string"
+          },
+          "password": {
+            "description": "Contraseña para usuario nuevo (10-128 caracteres).",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "token": {
+            "description": "Token de invitación en texto plano.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "AcceptedInvitation": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AcceptedInvitation.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "accepted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "user_id",
+          "role",
+          "accepted_at"
+        ],
+        "type": "object"
+      },
+      "AddCitationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/AddCitationInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "evidence_id": {
+            "description": "UUID de la evidencia en el mismo repositorio.",
+            "type": "string"
+          },
+          "note": {
+            "description": "Nota opcional de respaldo.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "target_key": {
+            "description": "Clave canónica del cambio sustantivo.",
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_key",
+          "evidence_id"
+        ],
+        "type": "object"
+      },
+      "BranchSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/BranchSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "is_protected": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "repo_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "repo_id",
+          "name",
+          "head_commit_hash",
+          "is_protected",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "CheckFinding": {
+        "additionalProperties": false,
+        "properties": {
+          "clause_id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "doc_key": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "severity",
+          "message"
+        ],
+        "type": "object"
+      },
+      "CheckSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "check_type": {
+            "type": "string"
+          },
+          "critical_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/CheckFinding"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "target_commit_hash": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "warning_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "check_type",
+          "head_commit_hash",
+          "target_commit_hash",
+          "status",
+          "critical_count",
+          "warning_count",
+          "findings",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "CitationSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CitationSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "evidence_id": {
+            "type": "string"
+          },
+          "evidence_kind": {
+            "type": "string"
+          },
+          "evidence_sha256": {
+            "type": "string"
+          },
+          "evidence_title": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "pr_id": {
+            "type": "string"
+          },
+          "target_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "pr_id",
+          "target_key",
+          "evidence_id",
+          "evidence_kind",
+          "evidence_title",
+          "evidence_sha256",
+          "note",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ClauseBlameEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "author_id": {
+            "type": "string"
+          },
+          "authored_at_rfc3339": {
+            "type": "string"
+          },
+          "clause_hash": {
+            "type": "string"
+          },
+          "clause_id": {
+            "type": "string"
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "level": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "position": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "raw_heading": {
+            "type": "string"
+          },
+          "server_received_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signer_key_id": {
+            "type": "string"
+          },
+          "signer_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "clause_id",
+          "clause_hash",
+          "event",
+          "commit_hash",
+          "author_id",
+          "authored_at_rfc3339",
+          "server_received_at",
+          "message",
+          "signer_type",
+          "signer_key_id"
+        ],
+        "type": "object"
+      },
+      "ClauseChangeDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "level_changed": {
+            "type": "boolean"
+          },
+          "modified": {
+            "type": "boolean"
+          },
+          "moved": {
+            "type": "boolean"
+          },
+          "new_level": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "new_parent": {
+            "type": "string"
+          },
+          "new_pos": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "old_level": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "old_parent": {
+            "type": "string"
+          },
+          "old_pos": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "old_pos",
+          "new_pos",
+          "old_level",
+          "new_level"
+        ],
+        "type": "object"
+      },
+      "ClauseSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "clause_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "level": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "links": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "normalized_body": {
+            "type": "string"
+          },
+          "normalized_heading": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "position": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "raw_heading": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "level",
+          "position",
+          "raw_heading",
+          "normalized_heading",
+          "normalized_body",
+          "clause_hash",
+          "links"
+        ],
+        "type": "object"
+      },
+      "CommitDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CommitDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "author_id": {
+            "type": "string"
+          },
+          "authored_at_rfc3339": {
+            "type": "string"
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/TreeDocumentMeta"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "gate_attestation_hash": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "parent_hashes": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "repo_tree_hash": {
+            "type": "string"
+          },
+          "rules_hash": {
+            "type": "string"
+          },
+          "server_received_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signature_hex": {
+            "type": "string"
+          },
+          "signer_key_id": {
+            "type": "string"
+          },
+          "signer_type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "documents",
+          "commit_hash",
+          "version",
+          "repo_tree_hash",
+          "parent_hashes",
+          "author_id",
+          "authored_at_rfc3339",
+          "server_received_at",
+          "message",
+          "signer_type",
+          "signer_key_id",
+          "signature_hex"
+        ],
+        "type": "object"
+      },
+      "CommitDocumentInput": {
+        "additionalProperties": false,
+        "properties": {
+          "markdown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "markdown"
+        ],
+        "type": "object"
+      },
+      "CommitSignatureInput": {
+        "additionalProperties": false,
+        "properties": {
+          "commit_hash": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "repo_tree_hash": {
+            "type": "string"
+          },
+          "signature_hex": {
+            "type": "string"
+          },
+          "timestamp_rfc3339_utc": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "repo_tree_hash",
+          "commit_hash",
+          "timestamp_rfc3339_utc",
+          "key_id",
+          "signature_hex"
+        ],
+        "type": "object"
+      },
+      "CommitSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "author_id": {
+            "type": "string"
+          },
+          "authored_at_rfc3339": {
+            "type": "string"
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "gate_attestation_hash": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "parent_hashes": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "repo_tree_hash": {
+            "type": "string"
+          },
+          "rules_hash": {
+            "type": "string"
+          },
+          "server_received_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signature_hex": {
+            "type": "string"
+          },
+          "signer_key_id": {
+            "type": "string"
+          },
+          "signer_type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit_hash",
+          "version",
+          "repo_tree_hash",
+          "parent_hashes",
+          "author_id",
+          "authored_at_rfc3339",
+          "server_received_at",
+          "message",
+          "signer_type",
+          "signer_key_id",
+          "signature_hex"
+        ],
+        "type": "object"
+      },
+      "CommitVerifyReport": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CommitVerifyReport.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "documents_verified": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failure_code": {
+            "type": "string"
+          },
+          "failure_detail": {
+            "type": "string"
+          },
+          "key_revoked": {
+            "type": "boolean"
+          },
+          "repo_tree_hash": {
+            "type": "string"
+          },
+          "server_received_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "signer_key_id": {
+            "type": "string"
+          },
+          "signer_type": {
+            "type": "string"
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "commit_hash",
+          "repo_tree_hash",
+          "signer_type",
+          "signer_key_id",
+          "key_revoked",
+          "server_received_at",
+          "documents_verified"
+        ],
+        "type": "object"
+      },
+      "CreateBranchInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateBranchInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "from_branch": {
+            "description": "Rama origen (por defecto main).",
+            "type": "string"
+          },
+          "from_commit_hash": {
+            "description": "Hash de confirmación origen alternativo.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Nombre de la rama (un solo segmento URL).",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateClauseRefInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateClauseRefInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "description": "Descripción opcional.",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "ref_clause_id": {
+            "description": "ID de cláusula o 'preambulo'.",
+            "type": "string"
+          },
+          "ref_commit_hash": {
+            "description": "Hash SHA-256 del commit inmutable.",
+            "type": "string"
+          },
+          "ref_doc_key": {
+            "description": "doc_key canónico del documento referenciado.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Título descriptivo de la evidencia.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "ref_commit_hash",
+          "ref_doc_key",
+          "ref_clause_id"
+        ],
+        "type": "object"
+      },
+      "CreateCommitInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateCommitInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "delete_rules": {
+            "description": "Eliminar .lexdag/rules.yaml en esta confirmación.",
+            "type": "boolean"
+          },
+          "deleted_doc_keys": {
+            "description": "Claves de documentos a eliminar explícitamente.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "documents": {
+            "description": "Documentos canónicos nuevos o actualizados.",
+            "items": {
+              "$ref": "#/components/schemas/CommitDocumentInput"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "expected_parent_hash": {
+            "description": "HEAD esperado para compare-and-swap.",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "message": {
+            "description": "Mensaje de la confirmación (sin PII).",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rules_yaml": {
+            "description": "Contenido actualizado de .lexdag/rules.yaml.",
+            "type": "string"
+          },
+          "signature": {
+            "$ref": "#/components/schemas/CommitSignatureInput",
+            "description": "Firma Ed25519 del autor; si se omite firma el servidor."
+          }
+        },
+        "required": [
+          "expected_parent_hash",
+          "message"
+        ],
+        "type": "object"
+      },
+      "CreateInvitationInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateInvitationInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "email": {
+            "description": "Correo electrónico del invitado.",
+            "maxLength": 254,
+            "minLength": 3,
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Expiración opcional RFC 3339 (máximo 30 días).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "description": "Rol a asignar al aceptar.",
+            "enum": [
+              "owner",
+              "approver",
+              "editor",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "role"
+        ],
+        "type": "object"
+      },
+      "CreateInvitationOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateInvitationOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "invitation": {
+            "$ref": "#/components/schemas/InvitationSummary"
+          },
+          "invitation_token": {
+            "description": "Token en texto plano devuelto una única vez.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invitation",
+          "invitation_token"
+        ],
+        "type": "object"
+      },
+      "CreatePATInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreatePATInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "expires_at": {
+            "description": "Fecha opcional de expiración RFC 3339.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Tipo de PAT (personal o agent).",
+            "enum": [
+              "personal",
+              "agent"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Etiqueta descriptiva del token.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "scopes": {
+            "description": "Scopes solicitados.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "CreatePATOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreatePATOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "pat": {
+            "$ref": "#/components/schemas/PATSummary"
+          },
+          "token": {
+            "description": "Valor en texto plano devuelto una única vez.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pat",
+          "token"
+        ],
+        "type": "object"
+      },
+      "CreatePRInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreatePRInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "description": "Descripción de contexto.",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "source_branch": {
+            "description": "Rama origen con cambios respecto a main.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": {
+            "description": "Título breve de la propuesta de cambio.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_branch",
+          "title"
+        ],
+        "type": "object"
+      },
+      "CreateRepoInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateRepoInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "description": "Descripción opcional.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "description": "Nombre legible del repositorio.",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slug": {
+            "description": "Identificador único del repositorio en la organización.",
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateReviewInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/CreateReviewInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "comment": {
+            "description": "Comentario opcional.",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "commit_hash": {
+            "description": "Head vigente sobre el cual se emite la revisión.",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "decision": {
+            "description": "Decisión de revisión humana.",
+            "enum": [
+              "approved",
+              "changes_requested"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit_hash",
+          "decision"
+        ],
+        "type": "object"
+      },
+      "DanglingRefResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "from_clause_id": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "from_clause_id",
+          "target_id"
+        ],
+        "type": "object"
+      },
+      "DocDiffDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "clauses": {
+            "items": {
+              "$ref": "#/components/schemas/ClauseChangeDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "doc_key": {
+            "type": "string"
+          },
+          "metadata_changed": {
+            "type": "boolean"
+          },
+          "new_doc_type": {
+            "type": "string"
+          },
+          "new_title": {
+            "type": "string"
+          },
+          "old_doc_type": {
+            "type": "string"
+          },
+          "old_title": {
+            "type": "string"
+          },
+          "preamble_changed": {
+            "type": "boolean"
+          },
+          "term_changes": {
+            "items": {
+              "$ref": "#/components/schemas/TermChangeDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "doc_key",
+          "term_changes",
+          "clauses"
+        ],
+        "type": "object"
+      },
+      "DocumentBlameReport": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/DocumentBlameReport.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "clause_id": {
+            "type": "string"
+          },
+          "doc_key": {
+            "type": "string"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ClauseBlameEntry"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "repo_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "branch",
+          "head_commit_hash",
+          "doc_key",
+          "mode",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "DocumentSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/DocumentSnapshot.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "clauses": {
+            "items": {
+              "$ref": "#/components/schemas/ClauseSnapshot"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "doc_key": {
+            "type": "string"
+          },
+          "doc_tree_hash": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "preamble_hash": {
+            "type": "string"
+          },
+          "raw_markdown": {
+            "type": "string"
+          },
+          "terms": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TermSnapshot"
+            },
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit_hash",
+          "doc_key",
+          "title",
+          "doc_type",
+          "doc_tree_hash",
+          "preamble_hash",
+          "raw_markdown",
+          "terms",
+          "clauses"
+        ],
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "location": {
+            "description": "Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'",
+            "type": "string"
+          },
+          "message": {
+            "description": "Error message text",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value at the given location"
+          }
+        },
+        "type": "object"
+      },
+      "EvidenceSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/EvidenceSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "byte_size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "content_sha256": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "downloadable": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "original_filename": {
+            "type": "string"
+          },
+          "ref_clause_id": {
+            "type": "string"
+          },
+          "ref_commit_hash": {
+            "type": "string"
+          },
+          "ref_doc_key": {
+            "type": "string"
+          },
+          "repo_id": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "repo_id",
+          "kind",
+          "title",
+          "description",
+          "content_sha256",
+          "downloadable",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "FormatOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/FormatOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "changed": {
+            "type": "boolean"
+          },
+          "formatted_markdown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "formatted_markdown",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "Gate1Result": {
+        "additionalProperties": false,
+        "properties": {
+          "covered_target_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "missing_target_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "required_target_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "passed",
+          "required_target_keys",
+          "covered_target_keys",
+          "missing_target_keys"
+        ],
+        "type": "object"
+      },
+      "Gate2Result": {
+        "additionalProperties": false,
+        "properties": {
+          "changes_requested_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ineligible_reviewers_seen": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "revoked_role_approvers": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "valid_approvers": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "passed",
+          "valid_approvers",
+          "changes_requested_by",
+          "ineligible_reviewers_seen",
+          "revoked_role_approvers"
+        ],
+        "type": "object"
+      },
+      "Gate3Result": {
+        "additionalProperties": false,
+        "properties": {
+          "conflict_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "graph_error_code": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "passed",
+          "conflict_count"
+        ],
+        "type": "object"
+      },
+      "Gate4Result": {
+        "additionalProperties": false,
+        "properties": {
+          "failed_checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "passed_checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "required_checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "total_critical_hits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "unresolved_checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "passed",
+          "required_checks",
+          "passed_checks",
+          "unresolved_checks",
+          "failed_checks",
+          "total_critical_hits"
+        ],
+        "type": "object"
+      },
+      "GateFailure": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "gate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "gate",
+          "code",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "GateFailureDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Código estable del motivo de bloqueo.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "Descripción en español del bloqueo.",
+            "type": "string"
+          },
+          "gate": {
+            "description": "Compuerta que bloqueó la fusión.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gate",
+          "code",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "InvitationSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "accepted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "accepted_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invited_by": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "email",
+          "role",
+          "invited_by",
+          "expires_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "ListBranchesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListBranchesOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BranchSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListCitationsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListCitationsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CitationSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListCommitsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListCommitsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CommitSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListEvidenceOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListEvidenceOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListInvitationsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListInvitationsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvitationSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListPATsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListPATsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PATSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListPRsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListPRsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PRSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListReposOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListReposOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RepoSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListReviewsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListReviewsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListServerKeysOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListServerKeysOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ServerKeySummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ListUserKeysOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ListUserKeysOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserKeySummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "LoginInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/LoginInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "email": {
+            "description": "Correo electrónico del usuario.",
+            "maxLength": 254,
+            "minLength": 3,
+            "type": "string"
+          },
+          "password": {
+            "description": "Contraseña local.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "LoginOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/LoginOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "memberships": {
+            "items": {
+              "$ref": "#/components/schemas/MembershipSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "memberships"
+        ],
+        "type": "object"
+      },
+      "MarkdownBodyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MarkdownBodyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "markdown": {
+            "description": "Contenido Markdown canónico del documento.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "markdown"
+        ],
+        "type": "object"
+      },
+      "MeOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MeOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "auth_method": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "memberships": {
+            "items": {
+              "$ref": "#/components/schemas/MembershipSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "token_prefix": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "auth_method",
+          "memberships"
+        ],
+        "type": "object"
+      },
+      "MembershipSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "org_name": {
+            "type": "string"
+          },
+          "org_slug": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "org_slug",
+          "org_name",
+          "role"
+        ],
+        "type": "object"
+      },
+      "MergeGatesReport": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MergeGatesReport.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "failed_gates": {
+            "items": {
+              "$ref": "#/components/schemas/GateFailure"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "gate1_citations": {
+            "$ref": "#/components/schemas/Gate1Result"
+          },
+          "gate2_approvals": {
+            "$ref": "#/components/schemas/Gate2Result"
+          },
+          "gate3_merge_conflicts": {
+            "$ref": "#/components/schemas/Gate3Result"
+          },
+          "gate4_checks": {
+            "$ref": "#/components/schemas/Gate4Result"
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "lca_commit_hash": {
+            "type": "string"
+          },
+          "pr_id": {
+            "type": "string"
+          },
+          "pr_status": {
+            "type": "string"
+          },
+          "ready_to_merge": {
+            "type": "boolean"
+          },
+          "target_commit_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr_id",
+          "pr_status",
+          "head_commit_hash",
+          "target_commit_hash",
+          "ready_to_merge",
+          "gate1_citations",
+          "gate2_approvals",
+          "gate3_merge_conflicts",
+          "gate4_checks",
+          "failed_gates"
+        ],
+        "type": "object"
+      },
+      "MergePRInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MergePRInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "message": {
+            "description": "Mensaje opcional de fusión.",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MergePRResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/MergePRResponse.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "gate_attestation_hash": {
+            "type": "string"
+          },
+          "idempotent_replay": {
+            "type": "boolean"
+          },
+          "merge_commit_hash": {
+            "type": "string"
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "merged_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "pr_id": {
+            "type": "string"
+          },
+          "pr_number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr_id",
+          "pr_number",
+          "merged",
+          "idempotent_replay",
+          "merge_commit_hash",
+          "gate_attestation_hash",
+          "target_branch",
+          "source_branch",
+          "merged_at"
+        ],
+        "type": "object"
+      },
+      "PATSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "token_prefix": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "user_id",
+          "name",
+          "kind",
+          "token_prefix",
+          "scopes",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "PRChecksSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PRChecksSnapshot.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "all_resolved": {
+            "type": "boolean"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "gate4_status": {
+            "type": "string"
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "pr_id": {
+            "type": "string"
+          },
+          "target_commit_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr_id",
+          "head_commit_hash",
+          "target_commit_hash",
+          "all_resolved",
+          "gate4_status",
+          "checks"
+        ],
+        "type": "object"
+      },
+      "PRDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PRDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "base_commit_hash": {
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "closed_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "gate_attestation_hash": {
+            "type": "string"
+          },
+          "gates": {
+            "$ref": "#/components/schemas/MergeGatesReport"
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "live_source_head": {
+            "type": "string"
+          },
+          "live_target_head": {
+            "type": "string"
+          },
+          "merge_commit_hash": {
+            "type": "string"
+          },
+          "merged_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "merged_by": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "pr_number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo_id": {
+            "type": "string"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "source_branch_missing": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "citations",
+          "reviews",
+          "checks",
+          "id",
+          "organization_id",
+          "repo_id",
+          "pr_number",
+          "title",
+          "description",
+          "source_branch",
+          "target_branch",
+          "status",
+          "base_commit_hash",
+          "head_commit_hash",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "PRDiffReport": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PRDiffReport.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "added_docs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "comparison_base": {
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/TreeConflict"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "has_conflicts": {
+            "type": "boolean"
+          },
+          "lca_commit_hash": {
+            "type": "string"
+          },
+          "modified_docs": {
+            "items": {
+              "$ref": "#/components/schemas/DocDiffDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "pr_id": {
+            "type": "string"
+          },
+          "removed_docs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "rules_changed": {
+            "type": "boolean"
+          },
+          "source_head_hash": {
+            "type": "string"
+          },
+          "substantive_changes": {
+            "items": {
+              "$ref": "#/components/schemas/SubstantiveChange"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "target_head_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr_id",
+          "comparison_base",
+          "lca_commit_hash",
+          "source_head_hash",
+          "target_head_hash",
+          "has_conflicts",
+          "conflicts",
+          "added_docs",
+          "removed_docs",
+          "modified_docs",
+          "rules_changed",
+          "substantive_changes"
+        ],
+        "type": "object"
+      },
+      "PRSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/PRSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "base_commit_hash": {
+            "type": "string"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "closed_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "gate_attestation_hash": {
+            "type": "string"
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "live_source_head": {
+            "type": "string"
+          },
+          "live_target_head": {
+            "type": "string"
+          },
+          "merge_commit_hash": {
+            "type": "string"
+          },
+          "merged_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "merged_by": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "pr_number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "repo_id": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "source_branch_missing": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "repo_id",
+          "pr_number",
+          "title",
+          "description",
+          "source_branch",
+          "target_branch",
+          "status",
+          "base_commit_hash",
+          "head_commit_hash",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "ParseMetaResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_key": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_key",
+          "title",
+          "doc_type"
+        ],
+        "type": "object"
+      },
+      "ParseOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ParseOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "clauses": {
+            "items": {
+              "$ref": "#/components/schemas/ClauseSnapshot"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "dangling_refs": {
+            "items": {
+              "$ref": "#/components/schemas/DanglingRefResponse"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "doc_tree_hash": {
+            "type": "string"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ParseMetaResponse"
+          },
+          "preamble": {
+            "type": "string"
+          },
+          "preamble_hash": {
+            "type": "string"
+          },
+          "preamble_links": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "terms": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TermSnapshot"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "meta",
+          "terms",
+          "preamble",
+          "preamble_hash",
+          "preamble_links",
+          "doc_tree_hash",
+          "clauses",
+          "dangling_refs"
+        ],
+        "type": "object"
+      },
+      "ProblemDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ProblemDetails.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "description": "Código estable UPPER_SNAKE_CASE según docs/ARQUITECTURA.md §7.",
+            "type": "string"
+          },
+          "conflicts": {
+            "description": "Conflictos 3-way merge (solo en 409 MERGE_CONFLICT).",
+            "items": {
+              "$ref": "#/components/schemas/TreeConflictDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "detail": {
+            "description": "Explicación en español específica de esta ocurrencia.",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Lista opcional de detalles individuales.",
+            "items": {
+              "$ref": "#/components/schemas/ErrorDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "failed_gates": {
+            "description": "Compuertas bloqueadas (solo en 422 MERGE_GATE_BLOCKED).",
+            "items": {
+              "$ref": "#/components/schemas/GateFailureDetail"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "instance": {
+            "description": "Identificador de la instancia del error.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Código de estado HTTP.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "description": "Resumen breve del problema HTTP.",
+            "type": "string"
+          },
+          "type": {
+            "default": "about:blank",
+            "description": "URI de referencia al tipo de error.",
+            "format": "uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "RegisterUserKeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RegisterUserKeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "label": {
+            "description": "Etiqueta descriptiva de la clave.",
+            "maxLength": 120,
+            "minLength": 1,
+            "type": "string"
+          },
+          "public_key": {
+            "description": "Clave pública Ed25519 en PEM PKIX o 64 caracteres hexadecimales.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key",
+          "label"
+        ],
+        "type": "object"
+      },
+      "RepoSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RepoSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "archived_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "default_branch": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "slug",
+          "name",
+          "description",
+          "default_branch",
+          "head_commit_hash",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "RetryChecksResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RetryChecksResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "all_resolved": {
+            "type": "boolean"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "gate4_status": {
+            "type": "string"
+          },
+          "has_merge_conflicts": {
+            "type": "boolean"
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "pr_id": {
+            "type": "string"
+          },
+          "target_commit_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "has_merge_conflicts",
+          "pr_id",
+          "head_commit_hash",
+          "target_commit_hash",
+          "all_resolved",
+          "gate4_status",
+          "checks"
+        ],
+        "type": "object"
+      },
+      "ReviewSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ReviewSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pr_id": {
+            "type": "string"
+          },
+          "reviewer_id": {
+            "type": "string"
+          },
+          "reviewer_live_role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "pr_id",
+          "commit_hash",
+          "reviewer_id",
+          "decision",
+          "comment",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "RevokeUserKeyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RevokeUserKeyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Motivo opcional de revocación.",
+            "maxLength": 300,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RuleRefSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_key": {
+            "type": "string"
+          },
+          "term": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_key",
+          "term"
+        ],
+        "type": "object"
+      },
+      "RuleSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "left": {
+            "$ref": "#/components/schemas/RuleRefSnapshot"
+          },
+          "message": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "right": {
+            "$ref": "#/components/schemas/RuleRefSnapshot"
+          }
+        },
+        "required": [
+          "id",
+          "left",
+          "op",
+          "right",
+          "message"
+        ],
+        "type": "object"
+      },
+      "RulesSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/RulesSnapshot.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleSnapshot"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "rules_hash": {
+            "type": "string"
+          },
+          "rules_yaml": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit_hash",
+          "rules_yaml",
+          "rules_hash",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "ServerKeySummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "public_key_pem": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "public_key_pem",
+          "label",
+          "created_at",
+          "is_active"
+        ],
+        "type": "object"
+      },
+      "SubstantiveChange": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "type": "boolean"
+          },
+          "change_type": {
+            "type": "string"
+          },
+          "clause_id": {
+            "type": "string"
+          },
+          "doc_key": {
+            "type": "string"
+          },
+          "modified": {
+            "type": "boolean"
+          },
+          "moved_cross_parent": {
+            "type": "boolean"
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "target_key": {
+            "type": "string"
+          },
+          "term_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_key",
+          "change_type"
+        ],
+        "type": "object"
+      },
+      "SyncResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/SyncResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "is_pure_sync": {
+            "type": "boolean"
+          },
+          "lca_commit_hash": {
+            "type": "string"
+          },
+          "pr_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "synced": {
+            "type": "boolean"
+          },
+          "target_head_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pr_id",
+          "synced",
+          "status",
+          "is_pure_sync",
+          "commit_hash",
+          "target_head_hash",
+          "lca_commit_hash"
+        ],
+        "type": "object"
+      },
+      "TermChangeDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "new": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "TermSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_unit": {
+            "type": "string"
+          },
+          "canonical_value": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "dimension": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "canonical_unit",
+          "canonical_value"
+        ],
+        "type": "object"
+      },
+      "TreeConflict": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "doc_key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "ours": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "theirs": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_key",
+          "kind",
+          "target",
+          "base",
+          "ours",
+          "theirs"
+        ],
+        "type": "object"
+      },
+      "TreeConflictDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "base": {
+            "description": "Valor en ancestro común LCA.",
+            "type": "string"
+          },
+          "doc_key": {
+            "description": "Documento afectado (vacío si es .lexdag/rules.yaml).",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Tipo de conflicto 3-way merge.",
+            "type": "string"
+          },
+          "ours": {
+            "description": "Valor en nuestra rama.",
+            "type": "string"
+          },
+          "target": {
+            "description": "Clave objetivo en conflicto.",
+            "type": "string"
+          },
+          "theirs": {
+            "description": "Valor en rama remota (main).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_key",
+          "kind",
+          "target",
+          "base",
+          "ours",
+          "theirs"
+        ],
+        "type": "object"
+      },
+      "TreeDocumentMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "doc_key": {
+            "type": "string"
+          },
+          "doc_tree_hash": {
+            "type": "string"
+          },
+          "doc_type": {
+            "type": "string"
+          },
+          "preamble_hash": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "doc_key",
+          "title",
+          "doc_type",
+          "doc_tree_hash",
+          "preamble_hash"
+        ],
+        "type": "object"
+      },
+      "TreeManifest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/TreeManifest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/TreeDocumentMeta"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "has_rules": {
+            "type": "boolean"
+          },
+          "head_commit_hash": {
+            "type": "string"
+          },
+          "is_protected": {
+            "type": "boolean"
+          },
+          "repo_id": {
+            "type": "string"
+          },
+          "repo_tree_hash": {
+            "type": "string"
+          },
+          "rules_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "branch",
+          "is_protected",
+          "head_commit_hash",
+          "repo_tree_hash",
+          "rules_hash",
+          "has_rules",
+          "documents"
+        ],
+        "type": "object"
+      },
+      "UpdatePRInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdatePRInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "status": {
+            "description": "Use 'closed' para cerrar un PR abierto.",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateRepoInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UpdateRepoInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "archived": {
+            "description": "Archivar o restaurar el repositorio (requiere admin).",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "Nueva descripción.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "description": "Nuevo nombre del repositorio.",
+            "maxLength": 120,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UserKeySummary": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/UserKeySummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "key_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "organization_id": {
+            "type": "string"
+          },
+          "public_key_pem": {
+            "type": "string"
+          },
+          "revocation_reason": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revoked_by": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "user_id",
+          "key_id",
+          "public_key_pem",
+          "label",
+          "created_at"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "PAT",
+        "description": "Personal Access Token (lxd_pat_... o lxd_agt_...) acotado a una única organización.",
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "sessionCookie": {
+        "description": "Sesión humana opaca almacenada en base de datos (sin JWT). Escrituras exigen Origin permitido y cabecera X-LexDAG-CSRF: 1.",
+        "in": "cookie",
+        "name": "lexdag_session",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "lexdag API",
+    "version": "0.2.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "auth-login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginOutputBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Iniciar sesión con correo y contraseña",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "auth-logout",
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Cerrar la sesión humana actual",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "auth-me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar el perfil autenticado y sus membresías",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/format": {
+      "post": {
+        "operationId": "document-format",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkdownBodyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Formatear encabezados ATX asignando {#clause-id} de forma idempotente",
+        "tags": [
+          "Parser"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/invitations": {
+      "get": {
+        "operationId": "org-invitations-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListInvitationsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar invitaciones de la organización",
+        "tags": [
+          "Invitations"
+        ]
+      },
+      "post": {
+        "operationId": "org-invitations-create",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvitationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateInvitationOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear una invitación organizacional",
+        "tags": [
+          "Invitations"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/invitations/accept": {
+      "post": {
+        "operationId": "org-invitations-accept",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedInvitation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Aceptar una invitación (usuario nuevo o existente)",
+        "tags": [
+          "Invitations"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/invitations/{invitationId}": {
+      "delete": {
+        "operationId": "org-invitations-revoke",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la invitación.",
+            "in": "path",
+            "name": "invitationId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la invitación.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Revocar una invitación pendiente",
+        "tags": [
+          "Invitations"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/keys": {
+      "get": {
+        "operationId": "org-keys-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Listar claves de toda la organización (para verificación entre compañeros).",
+            "explode": false,
+            "in": "query",
+            "name": "all",
+            "schema": {
+              "description": "Listar claves de toda la organización (para verificación entre compañeros).",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Excluir claves revocadas.",
+            "explode": false,
+            "in": "query",
+            "name": "active_only",
+            "schema": {
+              "description": "Excluir claves revocadas.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListUserKeysOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar claves públicas Ed25519 de la organización",
+        "tags": [
+          "Claves Ed25519"
+        ]
+      },
+      "post": {
+        "operationId": "org-keys-register",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterUserKeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserKeySummary"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Registrar una clave pública Ed25519 de autor",
+        "tags": [
+          "Claves Ed25519"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/keys/{keyId}/revoke": {
+      "post": {
+        "operationId": "org-keys-revoke",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Fingerprint SHA-256 (64 hex) de la clave Ed25519.",
+            "in": "path",
+            "name": "keyId",
+            "required": true,
+            "schema": {
+              "description": "Fingerprint SHA-256 (64 hex) de la clave Ed25519.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeUserKeyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserKeySummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Revocar una clave pública Ed25519 sin eliminarla",
+        "tags": [
+          "Claves Ed25519"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/pats": {
+      "get": {
+        "operationId": "org-pats-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Listar todos los PATs de la organización (requiere scope admin).",
+            "explode": false,
+            "in": "query",
+            "name": "all",
+            "schema": {
+              "description": "Listar todos los PATs de la organización (requiere scope admin).",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPATsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar PATs (sin exponer secretos)",
+        "tags": [
+          "PATs"
+        ]
+      },
+      "post": {
+        "operationId": "org-pats-create",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePATInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePATOutputBody"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Emitir un PAT personal o de agente",
+        "tags": [
+          "PATs"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/pats/{patId}": {
+      "delete": {
+        "operationId": "org-pats-revoke",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del PAT a revocar.",
+            "in": "path",
+            "name": "patId",
+            "required": true,
+            "schema": {
+              "description": "UUID del PAT a revocar.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Revocar un PAT existente",
+        "tags": [
+          "PATs"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos": {
+      "get": {
+        "operationId": "org-repos-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Incluir repositorios archivados.",
+            "explode": false,
+            "in": "query",
+            "name": "include_archived",
+            "schema": {
+              "description": "Incluir repositorios archivados.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListReposOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar repositorios contractuales de la organización",
+        "tags": [
+          "Repositorios"
+        ]
+      },
+      "post": {
+        "operationId": "org-repos-create",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRepoInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoSummary"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un repositorio contractual con commit génesis C0 y rama main protegida",
+        "tags": [
+          "Repositorios"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}": {
+      "get": {
+        "operationId": "org-repos-get",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Obtener metadatos de un repositorio y su HEAD vigente en main",
+        "tags": [
+          "Repositorios"
+        ]
+      },
+      "patch": {
+        "operationId": "org-repos-update",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRepoInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Actualizar metadatos o archivar un repositorio (archivar exige admin)",
+        "tags": [
+          "Repositorios"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches": {
+      "get": {
+        "operationId": "org-branches-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBranchesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar ramas de un repositorio",
+        "tags": [
+          "Ramas"
+        ]
+      },
+      "post": {
+        "operationId": "org-branches-create",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBranchInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchSummary"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear una rama de trabajo no protegida",
+        "tags": [
+          "Ramas"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}": {
+      "delete": {
+        "operationId": "org-branches-delete",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nombre de la rama.",
+            "in": "path",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "description": "Nombre de la rama.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Eliminar una rama no protegida",
+        "tags": [
+          "Ramas"
+        ]
+      },
+      "get": {
+        "operationId": "org-branches-get",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nombre de la rama.",
+            "in": "path",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "description": "Nombre de la rama.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Obtener una rama por nombre",
+        "tags": [
+          "Ramas"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/commits": {
+      "post": {
+        "operationId": "org-commits-create",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nombre de la rama destino (no protegida).",
+            "in": "path",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "description": "Nombre de la rama destino (no protegida).",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCommitInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitDetail"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Confirmar cambios firmados sobre una rama no protegida (CAS)",
+        "tags": [
+          "Confirmaciones"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/documents/{docKey}": {
+      "get": {
+        "operationId": "org-branches-document-get",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nombre de la rama.",
+            "in": "path",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "description": "Nombre de la rama.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Clave canónica del documento.",
+            "in": "path",
+            "name": "docKey",
+            "required": true,
+            "schema": {
+              "description": "Clave canónica del documento.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Leer un documento canónico completo desde HEAD de la rama",
+        "tags": [
+          "Ramas"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/documents/{docKey}/blame": {
+      "get": {
+        "operationId": "org-branches-document-blame",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nombre de la rama.",
+            "in": "path",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "description": "Nombre de la rama.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Clave canónica del documento.",
+            "in": "path",
+            "name": "docKey",
+            "required": true,
+            "schema": {
+              "description": "Clave canónica del documento.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ID de cláusula o 'preambulo' para historial detallado (vacío = resumen del documento).",
+            "explode": false,
+            "in": "query",
+            "name": "clause_id",
+            "schema": {
+              "description": "ID de cláusula o 'preambulo' para historial detallado (vacío = resumen del documento).",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Máximo de entradas en modo historial.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Máximo de entradas en modo historial.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentBlameReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar atribución por cláusula o historial estructural (invariante ante renumeración)",
+        "tags": [
+          "Ramas"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/rules": {
+      "get": {
+        "operationId": "org-branches-rules-get",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nombre de la rama.",
+            "in": "path",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "description": "Nombre de la rama.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Leer .lexdag/rules.yaml vigente en HEAD de la rama",
+        "tags": [
+          "Ramas"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/tree": {
+      "get": {
+        "operationId": "org-branches-tree",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Nombre de la rama.",
+            "in": "path",
+            "name": "branch",
+            "required": true,
+            "schema": {
+              "description": "Nombre de la rama.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TreeManifest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Obtener el tree manifest de HEAD para firmar commits remotos sin copia local",
+        "tags": [
+          "Ramas"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/commits": {
+      "get": {
+        "operationId": "org-commits-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filtrar ancestros desde HEAD de la rama indicada.",
+            "explode": false,
+            "in": "query",
+            "name": "branch",
+            "schema": {
+              "description": "Filtrar ancestros desde HEAD de la rama indicada.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Máximo de confirmaciones a devolver.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Máximo de confirmaciones a devolver.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCommitsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar historial de confirmaciones del repositorio",
+        "tags": [
+          "Confirmaciones"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/commits/{commitHash}": {
+      "get": {
+        "operationId": "org-commits-get",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Hash SHA-256 de la confirmación.",
+            "in": "path",
+            "name": "commitHash",
+            "required": true,
+            "schema": {
+              "description": "Hash SHA-256 de la confirmación.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Obtener el detalle y manifiesto de una confirmación",
+        "tags": [
+          "Confirmaciones"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/commits/{commitHash}/verify": {
+      "get": {
+        "operationId": "org-commits-verify",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Hash SHA-256 de la confirmación.",
+            "in": "path",
+            "name": "commitHash",
+            "required": true,
+            "schema": {
+              "description": "Hash SHA-256 de la confirmación.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitVerifyReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Verificar criptográficamente una confirmación en modo histórico (anti-backdating)",
+        "tags": [
+          "Confirmaciones"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/evidence": {
+      "get": {
+        "operationId": "org-evidence-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filtro opcional: clause_ref, attachment o external_url.",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Filtro opcional: clause_ref, attachment o external_url.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Límite máximo de resultados (1..100, por defecto 50).",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "Límite máximo de resultados (1..100, por defecto 50).",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListEvidenceOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar evidencias trazables de un repositorio",
+        "tags": [
+          "Evidencias"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/evidence/clause-refs": {
+      "post": {
+        "operationId": "org-evidence-clause-ref-create",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClauseRefInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceSummary"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Registrar una evidencia trazable de tipo clause_ref sobre un commit existente",
+        "tags": [
+          "Evidencias"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/evidence/{evidenceId}": {
+      "get": {
+        "operationId": "org-evidence-get",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la evidencia.",
+            "in": "path",
+            "name": "evidenceId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la evidencia.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar metadatos verificables de una evidencia (sin exponer blob_key)",
+        "tags": [
+          "Evidencias"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs": {
+      "get": {
+        "operationId": "org-prs-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filtro por estado.",
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "default": "all",
+              "description": "Filtro por estado.",
+              "enum": [
+                "open",
+                "merged",
+                "closed",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Máximo de resultados.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "description": "Máximo de resultados.",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPRsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar propuestas de cambio del repositorio",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      },
+      "post": {
+        "operationId": "org-prs-create",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePRInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PRDetail"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Abrir una propuesta de cambio (PR) rama → main",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}": {
+      "get": {
+        "operationId": "org-prs-get",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PRDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Obtener el detalle completo de un PR (solo lectura)",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      },
+      "patch": {
+        "operationId": "org-prs-update",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePRInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PRSummary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Actualizar metadatos o cerrar un PR abierto",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/checks": {
+      "get": {
+        "operationId": "org-prs-checks-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PRChecksSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar estado de verificaciones del par vigente (solo lectura)",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/checks/retry": {
+      "post": {
+        "operationId": "org-prs-checks-retry",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetryChecksResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Re-ejecutar explícitamente los checks determinísticos para el par vigente",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/citations": {
+      "get": {
+        "operationId": "org-prs-citations-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCitationsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar citas verificables de un PR",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      },
+      "post": {
+        "operationId": "org-prs-citations-add",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCitationInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CitationSummary"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Añadir una cita verificable para la Compuerta 1",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/citations/{citationId}": {
+      "delete": {
+        "operationId": "org-prs-citations-delete",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la cita.",
+            "in": "path",
+            "name": "citationId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la cita.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Eliminar una cita de un PR abierto",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/diff": {
+      "get": {
+        "operationId": "org-prs-diff",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PRDiffReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Calcular diff estructural y conflictos 3-way (solo lectura)",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/gates": {
+      "get": {
+        "operationId": "org-prs-gates",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeGatesReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Evaluar las 4 compuertas de fusión (solo lectura, fail-closed)",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/merge": {
+      "post": {
+        "operationId": "org-prs-merge",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergePRInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePRResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Fusionar un PR en main con 4 Merge Gates, CAS y atestación (solo sesión web)",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/reviews": {
+      "get": {
+        "operationId": "org-prs-reviews-list",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListReviewsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar revisiones HITL de un PR",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      },
+      "post": {
+        "operationId": "org-prs-reviews-create",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReviewInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSummary"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Emitir revisión humana HITL sobre el head vigente (solo sesión web)",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/sync": {
+      "post": {
+        "operationId": "org-prs-sync",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Sincronizar rama origen con main (is_pure_sync o 409 MERGE_CONFLICT)",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/parse": {
+      "post": {
+        "operationId": "document-parse",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkdownBodyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParseOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Parsear y hashear un documento Markdown canónico (fuente única Go)",
+        "tags": [
+          "Parser"
+        ]
+      }
+    },
+    "/api/v1/server-keys": {
+      "get": {
+        "operationId": "server-keys-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListServerKeysOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar claves públicas globales del servidor (solo lectura)",
+        "tags": [
+          "Claves Ed25519"
+        ]
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-25.** **Hito `v0.1` completado (`SPEC-01..SPEC-05`) y `SPEC-06..SPEC-10` (`v0.2` — Etapas 6, 7, 8, 9 y 10) `Implementada`.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. `ADR-0001` y `ADR-0002` en `accepted`; `ADR-0003` y `ADR-0004` continúan en `proposed` hasta `SPEC-12`. Siguiente paso: redactar y revisar **`SPEC-11`** (CLI remoto y comandos de PR/citas/verify).
+**Corte del 2026-12-25.** **Hitos `v0.1` (`SPEC-01..SPEC-05`) y `v0.2` (`SPEC-06..SPEC-12`) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. **`ADR-0001..ADR-0004` en estado `accepted`.** Siguiente paso: redactar y revisar **`SPEC-13`** (inicio del hito `v0.3`: Outbox resiliente).
 
 ## Reglas del tablero
 
@@ -15,7 +15,7 @@
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Ninguna tarea `En curso` (siguiente: redactar `SPEC-11`) |
+| *(vacío)* | — | — | Ninguna tarea `En curso` (`v0.2` completado; siguiente: `SPEC-13`) |
 
 ---
 
@@ -25,11 +25,11 @@ Ninguna tarea bloqueada.
 
 ---
 
-## Por hacer — Próximo hito (`v0.2`)
+## Por hacer — Próximo hito (`v0.3`)
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Próxima especificación JIT: `SPEC-11` (`v0.2` — Etapa 11, CLI remoto) |
+| SPEC-13 | Redacción y revisión humana de `SPEC-13` (Outbox resiliente `SKIP LOCKED` + despertar en memoria) | `SPEC-12` | Pendiente de redacción JIT (`v0.3` — Etapa 13) |
 
 ---
 
@@ -92,3 +92,13 @@ Ninguna tarea bloqueada.
 | ENG-101 | Migraciones `goose` `0008..0009` (`commits.is_pure_sync`, `pull_requests`, `pr_citations`, `pr_reviews`, `pr_checks`, `FORCE RLS`, `pr_reviews` append-only) y consultas `sqlc` (`RF-2`) | 2026-12-25 |
 | ENG-102 | Auditoría `auth.human_session_required` y servicio `internal/pr` (ciclo PR, diff, `sync` puro vs. `409 MERGE_CONFLICT`, citas Gate 1, checks determinísticos + `retry`, revisiones HITL, 4 Merge Gates y `Merge` CAS idempotente con `gate_attestation_hash`) | 2026-12-25 |
 | ENG-103 | 15 endpoints REST `Huma v2` en `internal/httpapi` (extensiones RFC 9457 `conflicts`/`failed_gates`, rate limit `checks/retry`), wiring `cmd/lexdagd`, pruebas `RF-1..RF-8` (Postgres 17 real, `-race`, carrera CAS, cross-tenant `404`) y cierre atómico | 2026-12-25 |
+| SPEC-11 | Aprobación humana implícita y cierre de `SPEC-11` (CLI Remota `lexdag` ↔ `lexdagd`) | 2026-12-25 |
+| ENG-110 | Consultas `sqlc` de solo lectura (`ListCommitsMetaByRepo`, `ListCommitDocumentsByDocKey`), `internal/repo/blame.go`, `GET .../documents/{docKey}/blame` en `internal/httpapi` y paquete `internal/apiclient` (TLS, Bearer PAT sin cookies, RFC 9457, SHA-256 en descarga) | 2026-12-25 |
+| ENG-111 | `SecretStore` (`go-keyring`), `config.json` `0600`, `cli.Deps`/`ExecuteWithDeps`, `unknownSubcommandRunE` en contenedores Cobra, guardrail `review` y subcomandos `auth`, `repo` y `branch` | 2026-12-25 |
+| ENG-112 | Subcomandos `commit --sign` (vía `GET .../tree`, `--delete`, `--rules`), `blame`, `evidence`, `pr` (sin `approve`/`merge`/`review`) y `verify --remote-commit` (doble verificación servidor + Ed25519 cliente) | 2026-12-25 |
+| ENG-113 | Suite `RF-1..RF-8` (unitaria + integración real CLI ↔ `lexdagd`, Postgres 17 `:5433` + MinIO `:9002`, `-race`), CI/`justfile`, `README.md`, `version = "0.2.0-dev"` y cierre atómico SDD | 2026-12-25 |
+| SPEC-12 | Aprobación humana de `SPEC-12` (UI web mínima de gobernanza HITL *Warm Paper* Base) | 2026-12-25 |
+| ENG-120 | `httpapi.BuildOpenAPIJSON()`, subcomando offline `lexdagd openapi [--out]`, guardrail `marked`/`markdown-it`/`showdown`/`micromark`, bootstrap `web/` (React 19 + Vite + Tailwind v4 + `shadcn/ui` + `@fontsource-variable/*`) y generación `openapi-typescript` (`RF-1`) | 2026-12-25 |
+| ENG-121 | Cliente HTTP tipado `openapi-fetch` (`credentials: include`, `X-LexDAG-CSRF: 1`, RFC 9457, `onUnauthorized`), `url-state`, `LoginView`, `TopBar` y `PRListPanel` (`RF-2`, `RF-3`) | 2026-12-25 |
+| ENG-122 | `MergeGatesBar` *fail-closed*, `PRDiffTab` (fuente única Go + `<del>`/`<ins>` + `/parse` solo en `preamble_changed`), `PRCitationsTab`, `PRChecksTab`, `PRGovernanceTab` (HITL + `AlertDialog` CAS) y `PRDetailView` con `sync` y polling condicional (`RF-4`, `RF-5`, `RF-6`) | 2026-12-25 |
+| ENG-123 | Suite `Vitest` `RF-2..RF-6` (11/11 PASS), `justfile` (`web-*`), job CI `web`, verificación E2E HITL real en `http://localhost:5173` (PR #1 aprobado y fusionado en `main`), `ADR-0003`/`ADR-0004` → `accepted` y cierre atómico de `v0.2` (`RF-7`) | 2026-12-25 |
