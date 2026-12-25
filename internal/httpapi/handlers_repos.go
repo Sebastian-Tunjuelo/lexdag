@@ -95,6 +95,19 @@ type rulesOutput struct {
 	Body repo.RulesSnapshot
 }
 
+type branchDocBlameInput struct {
+	OrgID    string `path:"orgId" doc:"UUID de la organización."`
+	RepoID   string `path:"repoId" doc:"UUID del repositorio."`
+	Branch   string `path:"branch" doc:"Nombre de la rama."`
+	DocKey   string `path:"docKey" doc:"Clave canónica del documento."`
+	ClauseID string `query:"clause_id" doc:"ID de cláusula o 'preambulo' para historial detallado (vacío = resumen del documento)."`
+	Limit    int    `query:"limit" default:"50" minimum:"1" maximum:"100" doc:"Máximo de entradas en modo historial."`
+}
+
+type blameOutput struct {
+	Body repo.DocumentBlameReport
+}
+
 func parseRepoUUID(raw string) (uuid.UUID, error) {
 	id, err := uuid.Parse(raw)
 	if err != nil {
@@ -453,5 +466,39 @@ func (s *Server) registerRepoRoutes() {
 			return nil, MapError(err)
 		}
 		return &rulesOutput{Body: rules}, nil
+	})
+
+	huma.Register(s.API, huma.Operation{
+		OperationID:  "org-branches-document-blame",
+		Method:       http.MethodGet,
+		Path:         "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/documents/{docKey}/blame",
+		Summary:      "Consultar atribución por cláusula o historial estructural (invariante ante renumeración)",
+		Tags:         []string{"Ramas"},
+		MaxBodyBytes: s.cfg.MaxBodyBytes,
+		Security: []map[string][]string{
+			{"sessionCookie": {}},
+			{"bearerAuth": {}},
+		},
+		Middlewares: huma.Middlewares{
+			HumaRequireAuth(s.authSvc, s.principalLimiter),
+			HumaRequireOrgScope(s.authSvc, governance.ScopeRepoRead),
+		},
+	}, func(ctx context.Context, in *branchDocBlameInput) (*blameOutput, error) {
+		orgCtx, ok := OrgContextFromContext(ctx)
+		if !ok {
+			return nil, MapError(auth.ErrUnauthorized)
+		}
+		repoID, err := parseRepoUUID(in.RepoID)
+		if err != nil {
+			return nil, err
+		}
+		report, err := s.repoSvc.GetDocumentBlame(ctx, orgCtx, repoID, in.Branch, in.DocKey, repo.BlameFilter{
+			ClauseID: in.ClauseID,
+			Limit:    in.Limit,
+		})
+		if err != nil {
+			return nil, MapError(err)
+		}
+		return &blameOutput{Body: report}, nil
 	})
 }

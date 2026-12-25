@@ -5,22 +5,69 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"os"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/apiclient"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/clause"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
+
+// Deps agrupa las dependencias inyectables del CLI para pruebas herméticas sin tocar
+// el keychain del sistema operativo ni el estado global del proceso.
+type Deps struct {
+	Secrets    SecretStore
+	HTTPClient *http.Client
+	ConfigPath string
+	Clock      func() time.Time
+	Getenv     func(string) string
+	ReadSecret func(stdin io.Reader, stderr io.Writer, prompt string) (string, error)
+}
+
+func normalizeDeps(deps Deps) Deps {
+	if deps.Secrets == nil {
+		deps.Secrets = OSKeyringStore{}
+	}
+	if deps.Clock == nil {
+		deps.Clock = time.Now
+	}
+	if deps.Getenv == nil {
+		deps.Getenv = os.Getenv
+	}
+	if deps.ReadSecret == nil {
+		deps.ReadSecret = defaultReadSecret
+	}
+	return deps
+}
+
+func defaultReadSecret(stdin io.Reader, stderr io.Writer, prompt string) (string, error) {
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) { // #nosec G115 -- descriptor estándar de proceso
+		_, _ = fmt.Fprint(stderr, prompt)
+		raw, err := term.ReadPassword(int(f.Fd())) // #nosec G115 -- descriptor estándar de proceso
+		_, _ = fmt.Fprintln(stderr)
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(string(raw)), nil
+	}
+	return "", errors.New("la entrada estándar no es una terminal interactiva; use --token-stdin o LEXDAG_TOKEN")
+}
 
 // ExitError transporta un código de salida determinístico del CLI junto con un código
 // de error estable UPPER_SNAKE_CASE y un mensaje legible en español.
 type ExitError struct {
-	Code    int
-	ErrCode string
-	Message string
-	Cause   error
-	printed bool
+	Code        int
+	ErrCode     string
+	Message     string
+	Cause       error
+	Conflicts   []apiclient.TreeConflictDetail
+	FailedGates []apiclient.GateFailureDetail
+	printed     bool
 }
 
 // Error implementa la interfaz error.
@@ -37,12 +84,21 @@ func (e *ExitError) Unwrap() error {
 }
 
 type rootOptions struct {
-	jsonOutput bool
+	jsonOutput   bool
+	profile      string
+	configPath   string
+	serverURL    string
+	orgID        string
+	repoRef      string
+	insecureHTTP bool
+	deps         Deps
 }
 
 type jsonErrorDetail struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Code        string                         `json:"code"`
+	Message     string                         `json:"message"`
+	Conflicts   []apiclient.TreeConflictDetail `json:"conflicts,omitempty"`
+	FailedGates []apiclient.GateFailureDetail  `json:"failed_gates,omitempty"`
 }
 
 type jsonErrorEnvelope struct {
@@ -91,27 +147,33 @@ func writeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-func writeJSONError(w io.Writer, code, msg string) {
+func writeJSONError(w io.Writer, code, msg string, conflicts []apiclient.TreeConflictDetail, failedGates []apiclient.GateFailureDetail) {
 	if code == "" {
 		code = "INTERNAL_ERROR"
 	}
 	_ = writeJSON(w, jsonErrorEnvelope{
 		OK: false,
 		Error: jsonErrorDetail{
-			Code:    code,
-			Message: msg,
+			Code:        code,
+			Message:     msg,
+			Conflicts:   conflicts,
+			FailedGates: failedGates,
 		},
 	})
 }
 
-func newRootCmdWithOpts(version string) (*cobra.Command, *rootOptions) {
-	opts := &rootOptions{}
+func newRootCmdWithOpts(version string, deps Deps) (*cobra.Command, *rootOptions) {
+	opts := &rootOptions{
+		deps: normalizeDeps(deps),
+	}
 
 	rootCmd := &cobra.Command{
 		Use:   "lexdag",
 		Short: "Control de versiones verificable para documentos legales y de compliance",
 		Long: "lexdag es una herramienta CLI determinística en Go para formatear, comparar,\n" +
-			"validar, verificar criptográficamente y fusionar documentos contractuales en Markdown canónico.\n\n" +
+			"validar, verificar criptográficamente y fusionar documentos contractuales en Markdown canónico,\n" +
+			"así como colaborar con lexdagd usando PATs, confirmaciones firmadas Ed25519, evidencias y PRs.\n\n" +
+			"Por diseño human-in-the-loop (ADR-0003), aprobar y fusionar PRs es exclusivo de la interfaz web.\n" +
 			"Aviso legal: herramienta técnica de gestión documental; no constituye asesoría legal.",
 		Version:       version,
 		SilenceUsage:  true,
@@ -119,30 +181,65 @@ func newRootCmdWithOpts(version string) (*cobra.Command, *rootOptions) {
 	}
 
 	rootCmd.SetVersionTemplate("lexdag versión {{.Version}}\n")
-	rootCmd.PersistentFlags().BoolVar(&opts.jsonOutput, "json", false, "Emitir salida estructurada en formato JSON determinístico")
+	pf := rootCmd.PersistentFlags()
+	pf.BoolVar(&opts.jsonOutput, "json", false, "Emitir salida estructurada en formato JSON determinístico")
+	pf.StringVar(&opts.profile, "profile", "", "Nombre del perfil remoto en config.json")
+	pf.StringVar(&opts.configPath, "config", "", "Ruta explícita al archivo config.json de perfiles")
+	pf.StringVar(&opts.serverURL, "server", "", "URL base del servidor lexdagd (https:// o loopback http://)")
+	pf.StringVar(&opts.orgID, "org", "", "UUID de la organización activa")
+	pf.StringVar(&opts.repoRef, "repo", "", "UUID o slug del repositorio remoto")
+	pf.BoolVar(&opts.insecureHTTP, "insecure-http", false, "Permitir http:// fuera de loopback (no recomendado)")
 
 	rootCmd.AddCommand(
+		// Comandos locales v0.1
 		newFmtCmd(opts),
 		newDiffCmd(opts),
 		newCheckCmd(opts),
 		newKeygenCmd(opts),
 		newVerifyCmd(opts),
 		newMergeDriverCmd(opts),
+		// Comandos remotos v0.2 (exclusivamente PAT, sin approve/merge/review/push/pull/clone)
+		newAuthCmd(opts),
+		newRepoCmd(opts),
+		newBranchCmd(opts),
+		newCommitCmd(opts),
+		newBlameCmd(opts),
+		newEvidenceCmd(opts),
+		newPRCmd(opts),
 	)
 
 	return rootCmd, opts
 }
 
-// NewRootCmd construye un árbol de comandos Cobra aislado sin estado global mutable.
-// Registra exactamente los 6 subcomandos de negocio de v0.1 (sin approve/merge/push/pull/clone).
+// unknownSubcommandRunE impide que los comandos contenedores (auth, repo, branch, evidence, pr, etc.)
+// acepten silenciosamente subcomandos desconocidos como approve/merge/review/push/pull/clone.
+func unknownSubcommandRunE(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+	}
+	return cmd.Help()
+}
+
+// NewRootCmd construye un árbol de comandos Cobra aislado con dependencias por defecto.
 func NewRootCmd(version string) *cobra.Command {
-	rootCmd, _ := newRootCmdWithOpts(version)
+	rootCmd, _ := newRootCmdWithOpts(version, Deps{})
 	return rootCmd
 }
 
-// Execute ejecuta el CLI sobre flujos inyectados y devuelve el código de salida (0, 1 o 2).
+// NewRootCmdWithDeps construye un árbol de comandos Cobra aislado con dependencias inyectadas.
+func NewRootCmdWithDeps(version string, deps Deps) *cobra.Command {
+	rootCmd, _ := newRootCmdWithOpts(version, deps)
+	return rootCmd
+}
+
+// Execute ejecuta el CLI con dependencias por defecto y devuelve el código de salida (0, 1 o 2).
 func Execute(args []string, stdin io.Reader, stdout, stderr io.Writer, version string) int {
-	rootCmd, opts := newRootCmdWithOpts(version)
+	return ExecuteWithDeps(args, stdin, stdout, stderr, version, Deps{})
+}
+
+// ExecuteWithDeps ejecuta el CLI sobre flujos y dependencias inyectadas y devuelve el código de salida (0, 1 o 2).
+func ExecuteWithDeps(args []string, stdin io.Reader, stdout, stderr io.Writer, version string, deps Deps) int {
+	rootCmd, opts := newRootCmdWithOpts(version, deps)
 	rootCmd.SetArgs(args)
 	rootCmd.SetIn(stdin)
 	rootCmd.SetOut(stdout)
@@ -161,9 +258,16 @@ func Execute(args []string, stdin io.Reader, stdout, stderr io.Writer, version s
 				errCode = "CLI_ERROR"
 			}
 			if opts.jsonOutput {
-				writeJSONError(stdout, errCode, exitErr.Message)
+				writeJSONError(stdout, errCode, exitErr.Message, exitErr.Conflicts, exitErr.FailedGates)
 			} else {
 				_, _ = fmt.Fprintf(stderr, "Error [%s]: %s\n", errCode, exitErr.Message)
+				for _, c := range exitErr.Conflicts {
+					_, _ = fmt.Fprintf(stderr, "  [CONFLICTO] doc=%s tipo=%s objetivo=%s\n    base:   %s\n    ours:   %s\n    theirs: %s\n",
+						c.DocKey, c.Kind, c.Target, c.Base, c.Ours, c.Theirs)
+				}
+				for _, fg := range exitErr.FailedGates {
+					_, _ = fmt.Fprintf(stderr, "  [BLOQUEADO] %s (%s): %s\n", fg.Gate, fg.Code, fg.Detail)
+				}
 			}
 		}
 		return exitErr.Code
@@ -171,7 +275,7 @@ func Execute(args []string, stdin io.Reader, stdout, stderr io.Writer, version s
 
 	msg := translateCobraError(err.Error())
 	if opts.jsonOutput || hasJSONFlag(args) {
-		writeJSONError(stdout, "INVALID_ARGUMENTS", msg)
+		writeJSONError(stdout, "INVALID_ARGUMENTS", msg, nil, nil)
 	} else {
 		_, _ = fmt.Fprintf(stderr, "Error [INVALID_ARGUMENTS]: %s\n", msg)
 	}

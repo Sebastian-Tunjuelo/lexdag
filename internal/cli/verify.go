@@ -41,10 +41,26 @@ type verifyCommitResultJSON struct {
 	TreeVerified bool   `json:"tree_verified"`
 }
 
+type verifyRemoteCommitResultJSON struct {
+	OK                      bool      `json:"ok"`
+	Mode                    string    `json:"mode"`
+	Valid                   bool      `json:"valid"`
+	CommitHash              string    `json:"commit_hash"`
+	RepoTreeHash            string    `json:"repo_tree_hash"`
+	SignerType              string    `json:"signer_type"`
+	SignerKeyID             string    `json:"signer_key_id"`
+	KeyRevoked              bool      `json:"key_revoked"`
+	ServerVerified          bool      `json:"server_verified"`
+	ClientSignatureVerified bool      `json:"client_signature_verified"`
+	ServerReceivedAt        time.Time `json:"server_received_at"`
+	DocumentsVerified       int       `json:"documents_verified"`
+}
+
 func newVerifyCmd(rootOpts *rootOptions) *cobra.Command {
 	var rulesPath string
 	var expectedHash string
 	var commitPath string
+	var remoteCommitHash string
 	var publicKeyPath string
 	var treePath string
 	var mode string
@@ -56,9 +72,13 @@ func newVerifyCmd(rootOpts *rootOptions) *cobra.Command {
 		Short: "Recomputa hashes canónicos v1 y verifica firmas Ed25519 anti-backdating",
 		Long: "En modo árbol/documento recomputa doc_tree_hash y repo_tree_hash.\n" +
 			"En modo confirmación (--commit) verifica la firma Ed25519 (despacho v*),\n" +
-			"la política anti-backdating y opcionalmente la coincidencia con --tree en disco.",
+			"la política anti-backdating y opcionalmente la coincidencia con --tree en disco.\n" +
+			"En modo remoto (--remote-commit) ejecuta doble verificación: servidor + firma Ed25519 independiente en cliente.",
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if remoteCommitHash != "" {
+				return runVerifyRemoteCommit(cmd, rootOpts, args, remoteCommitHash, commitPath, publicKeyPath, treePath, rulesPath, expectedHash, mode, revokedAtStr, serverReceivedAtStr)
+			}
 			if commitPath != "" {
 				return runVerifyCommit(cmd, rootOpts, args, commitPath, publicKeyPath, treePath, rulesPath, expectedHash, mode, revokedAtStr, serverReceivedAtStr)
 			}
@@ -69,6 +89,7 @@ func newVerifyCmd(rootOpts *rootOptions) *cobra.Command {
 	cmd.Flags().StringVar(&rulesPath, "rules", "", "Ruta explícita al archivo .lexdag/rules.yaml")
 	cmd.Flags().StringVar(&expectedHash, "expected-hash", "", "Hash SHA-256 esperado (doc_tree_hash, repo_tree_hash o commit_hash)")
 	cmd.Flags().StringVar(&commitPath, "commit", "", "Ruta al manifiesto JSON SignedCommit")
+	cmd.Flags().StringVar(&remoteCommitHash, "remote-commit", "", "Hash SHA-256 de confirmación remota para doble verificación servidor + cliente")
 	cmd.Flags().StringVar(&publicKeyPath, "public-key", "", "Ruta a la clave pública Ed25519 en PEM PKIX")
 	cmd.Flags().StringVar(&treePath, "tree", "", "Directorio o archivo para verificar coincidencia con commit.Payload.RepoTreeHash")
 	cmd.Flags().StringVar(&mode, "mode", "live", "Política de verificación de claves revocadas: live o historical")
@@ -393,5 +414,191 @@ func runVerifyCommit(
 	if treeVerified {
 		_, _ = fmt.Fprintf(w, "Árbol local verificado: coincide exactamente.\n")
 	}
+	return nil
+}
+
+func parsePublicKeyPEMBytes(raw []byte, source string) (ed25519.PublicKey, string, error) {
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return nil, "", newExitError(1, dag.ErrCodeInvalidSignature, fmt.Sprintf("La clave pública %q no contiene un bloque PEM válido", source), nil)
+	}
+	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return nil, "", newExitError(1, dag.ErrCodeInvalidSignature, fmt.Sprintf("No se pudo parsear la clave pública PKIX %q: %v", source, err), err)
+	}
+	pub, ok := parsed.(ed25519.PublicKey)
+	if !ok {
+		return nil, "", newExitError(1, dag.ErrCodeInvalidSignature, fmt.Sprintf("La clave pública %q no es de tipo Ed25519", source), nil)
+	}
+	keyID, err := dag.KeyID(pub)
+	if err != nil {
+		code, msg := extractDomainError(err)
+		return nil, "", newExitError(1, code, msg, err)
+	}
+	return pub, keyID, nil
+}
+
+func runVerifyRemoteCommit(
+	cmd *cobra.Command,
+	rootOpts *rootOptions,
+	args []string,
+	remoteCommitHash, commitPath, publicKeyPath, treePath, rulesPath, expectedHash, modeStr, revokedAtStr, serverReceivedAtStr string,
+) error {
+	if len(args) > 0 {
+		return newExitError(2, "INVALID_ARGUMENTS", "No se permiten argumentos posicionales junto a --remote-commit", nil)
+	}
+	if commitPath != "" || publicKeyPath != "" || treePath != "" || rulesPath != "" || revokedAtStr != "" || serverReceivedAtStr != "" || cmd.Flags().Changed("mode") {
+		return newExitError(2, "INVALID_ARGUMENTS", "--remote-commit no puede combinarse con flags locales (--commit, --public-key, --tree, --rules, --mode, --revoked-at, --server-received-at)", nil)
+	}
+
+	commitHash := strings.ToLower(strings.TrimSpace(remoteCommitHash))
+	if expectedHash != "" && !strings.EqualFold(commitHash, strings.TrimSpace(expectedHash)) {
+		return newExitError(1, "HASH_MISMATCH",
+			fmt.Sprintf("commit_hash no coincide: esperado %s, indicado %s", strings.TrimSpace(expectedHash), commitHash), nil)
+	}
+
+	rc, repoID, err := ensureRemoteRepo(cmd.Context(), rootOpts, "")
+	if err != nil {
+		return err
+	}
+
+	serverReport, err := rc.client.VerifyCommit(cmd.Context(), rc.orgID, repoID, commitHash)
+	if err != nil {
+		return mapClientError(err)
+	}
+	if !serverReport.Valid {
+		code := serverReport.FailureCode
+		if code == "" {
+			code = dag.ErrCodeInvalidSignature
+		}
+		detail := serverReport.FailureDetail
+		if detail == "" {
+			detail = "la verificación remota en el servidor falló"
+		}
+		return newExitError(1, code, detail, nil)
+	}
+
+	commitDetail, err := rc.client.GetCommit(cmd.Context(), rc.orgID, repoID, commitHash)
+	if err != nil {
+		return mapClientError(err)
+	}
+	if !strings.EqualFold(commitDetail.CommitHash, commitHash) {
+		return newExitError(1, dag.ErrCodeInvalidSignature, "el commit_hash devuelto por el servidor no coincide con el solicitado", nil)
+	}
+	if !strings.EqualFold(serverReport.CommitHash, commitDetail.CommitHash) ||
+		!strings.EqualFold(serverReport.RepoTreeHash, commitDetail.RepoTreeHash) ||
+		serverReport.SignerType != commitDetail.SignerType ||
+		!strings.EqualFold(serverReport.SignerKeyID, commitDetail.SignerKeyID) ||
+		!serverReport.ServerReceivedAt.Equal(commitDetail.ServerReceivedAt) {
+		return newExitError(1, dag.ErrCodeInvalidSignature, "el reporte de verificación del servidor no coincide con los metadatos de la confirmación", nil)
+	}
+
+	var (
+		pubPEM    string
+		revokedAt *time.Time
+		keyFound  bool
+	)
+	switch commitDetail.SignerType {
+	case "user":
+		keys, listErr := rc.client.ListUserKeys(cmd.Context(), rc.orgID, true, false)
+		if listErr != nil {
+			return mapClientError(listErr)
+		}
+		for _, k := range keys {
+			if strings.EqualFold(k.KeyID, commitDetail.SignerKeyID) {
+				pubPEM = k.PublicKeyPEM
+				revokedAt = k.RevokedAt
+				keyFound = true
+				break
+			}
+		}
+	case "server":
+		keys, listErr := rc.client.ListServerKeys(cmd.Context())
+		if listErr != nil {
+			return mapClientError(listErr)
+		}
+		for _, k := range keys {
+			if strings.EqualFold(k.KeyID, commitDetail.SignerKeyID) {
+				pubPEM = k.PublicKeyPEM
+				revokedAt = k.RevokedAt
+				keyFound = true
+				break
+			}
+		}
+	default:
+		return newExitError(1, dag.ErrCodeInvalidSignature, fmt.Sprintf("signer_type remoto desconocido: %q", commitDetail.SignerType), nil)
+	}
+	if !keyFound {
+		return newExitError(1, dag.ErrCodeInvalidSignature, fmt.Sprintf("no se encontró la clave pública %s (%s) para verificación independiente", commitDetail.SignerKeyID, commitDetail.SignerType), nil)
+	}
+
+	pub, derivedKeyID, err := parsePublicKeyPEMBytes([]byte(pubPEM), commitDetail.SignerKeyID)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(derivedKeyID, commitDetail.SignerKeyID) {
+		return newExitError(1, dag.ErrCodeInvalidSignature, "el key_id derivado localmente no coincide con signer_key_id", nil)
+	}
+
+	receivedAt := commitDetail.ServerReceivedAt.UTC()
+	parents := commitDetail.ParentHashes
+	if parents == nil {
+		parents = []string{}
+	}
+	sc := dag.SignedCommit{
+		Payload: dag.CommitPayload{
+			Version:             commitDetail.Version,
+			RepoTreeHash:        commitDetail.RepoTreeHash,
+			ParentHashes:        parents,
+			AuthorID:            commitDetail.AuthorID,
+			TimestampRFC3339UTC: commitDetail.AuthoredAtRFC3339,
+			Message:             commitDetail.Message,
+			GateAttestationHash: commitDetail.GateAttestationHash,
+		},
+		CommitHash:   commitDetail.CommitHash,
+		KeyID:        commitDetail.SignerKeyID,
+		SignatureHex: commitDetail.SignatureHex,
+	}
+
+	if verifyErr := dag.VerifyCommit(sc, dag.KeyRecord{
+		KeyID:     derivedKeyID,
+		PublicKey: pub,
+		RevokedAt: revokedAt,
+	}, dag.VerifyOptions{
+		Mode:             dag.VerifyModeHistorical,
+		ServerReceivedAt: &receivedAt,
+	}); verifyErr != nil {
+		code, msg := extractDomainError(verifyErr)
+		if code == "" {
+			code = dag.ErrCodeInvalidSignature
+		}
+		return newExitError(1, code, fmt.Sprintf("verificación criptográfica local falló: %s", msg), verifyErr)
+	}
+
+	keyRevoked := serverReport.KeyRevoked || revokedAt != nil
+	res := verifyRemoteCommitResultJSON{
+		OK:                      true,
+		Mode:                    "remote_commit",
+		Valid:                   true,
+		CommitHash:              commitDetail.CommitHash,
+		RepoTreeHash:            commitDetail.RepoTreeHash,
+		SignerType:              commitDetail.SignerType,
+		SignerKeyID:             commitDetail.SignerKeyID,
+		KeyRevoked:              keyRevoked,
+		ServerVerified:          true,
+		ClientSignatureVerified: true,
+		ServerReceivedAt:        receivedAt,
+		DocumentsVerified:       serverReport.DocumentsVerified,
+	}
+	if rootOpts.jsonOutput {
+		return writeJSONOrErr(cmd, res)
+	}
+	w := cmd.OutOrStdout()
+	_, _ = fmt.Fprintln(w, "[OK] Doble verificación remota exitosa (servidor + Ed25519 independiente en cliente).")
+	_, _ = fmt.Fprintf(w, "commit_hash:      %s\n", res.CommitHash)
+	_, _ = fmt.Fprintf(w, "repo_tree_hash:   %s\n", res.RepoTreeHash)
+	_, _ = fmt.Fprintf(w, "Firmante:         %s (%s)\n", res.SignerType, res.SignerKeyID)
+	_, _ = fmt.Fprintf(w, "Clave revocada:   %v\n", res.KeyRevoked)
+	_, _ = fmt.Fprintf(w, "Documentos verif: %d\n", res.DocumentsVerified)
 	return nil
 }

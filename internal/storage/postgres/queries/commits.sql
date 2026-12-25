@@ -182,3 +182,30 @@ SELECT
     clauses_json
 FROM commit_documents
 WHERE organization_id = $1 AND repo_id = $2 AND commit_hash = $3 AND doc_key = $4;
+
+-- name: ListCommitsMetaByRepo :many
+SELECT
+    commit_hash,
+    parent_hashes,
+    author_id,
+    authored_at_rfc3339,
+    server_received_at,
+    message,
+    signer_type,
+    user_key_id,
+    server_key_id,
+    is_pure_sync
+FROM commits
+WHERE organization_id = $1 AND repo_id = $2;
+
+-- name: ListCommitDocumentsByDocKey :many
+SELECT
+    commit_hash,
+    doc_key,
+    title,
+    doc_type,
+    doc_tree_hash,
+    preamble_hash,
+    clauses_json
+FROM commit_documents
+WHERE organization_id = $1 AND repo_id = $2 AND doc_key = $3;

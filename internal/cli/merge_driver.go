@@ -178,7 +178,7 @@ func failClosedMerge(cmd *cobra.Command, rootOpts *rootOptions, code, msg string
 		code = "MERGE_ERROR"
 	}
 	if rootOpts.jsonOutput {
-		writeJSONError(cmd.OutOrStdout(), code, msg)
+		writeJSONError(cmd.OutOrStdout(), code, msg, nil, nil)
 	} else {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error [%s]: %s\n", code, msg)
 	}

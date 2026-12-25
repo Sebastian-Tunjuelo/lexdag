@@ -313,6 +313,63 @@ func (q *Queries) InsertCommitDocument(ctx context.Context, arg InsertCommitDocu
 	return i, err
 }
 
+const listCommitDocumentsByDocKey = `-- name: ListCommitDocumentsByDocKey :many
+SELECT
+    commit_hash,
+    doc_key,
+    title,
+    doc_type,
+    doc_tree_hash,
+    preamble_hash,
+    clauses_json
+FROM commit_documents
+WHERE organization_id = $1 AND repo_id = $2 AND doc_key = $3
+`
+
+type ListCommitDocumentsByDocKeyParams struct {
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+	DocKey         string
+}
+
+type ListCommitDocumentsByDocKeyRow struct {
+	CommitHash   string
+	DocKey       string
+	Title        string
+	DocType      string
+	DocTreeHash  string
+	PreambleHash string
+	ClausesJson  []byte
+}
+
+func (q *Queries) ListCommitDocumentsByDocKey(ctx context.Context, arg ListCommitDocumentsByDocKeyParams) ([]ListCommitDocumentsByDocKeyRow, error) {
+	rows, err := q.db.Query(ctx, listCommitDocumentsByDocKey, arg.OrganizationID, arg.RepoID, arg.DocKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCommitDocumentsByDocKeyRow{}
+	for rows.Next() {
+		var i ListCommitDocumentsByDocKeyRow
+		if err := rows.Scan(
+			&i.CommitHash,
+			&i.DocKey,
+			&i.Title,
+			&i.DocType,
+			&i.DocTreeHash,
+			&i.PreambleHash,
+			&i.ClausesJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCommitDocumentsFull = `-- name: ListCommitDocumentsFull :many
 SELECT
     organization_id,
@@ -527,6 +584,71 @@ func (q *Queries) ListCommitsByRepo(ctx context.Context, arg ListCommitsByRepoPa
 			&i.UserKeyID,
 			&i.ServerKeyID,
 			&i.SignatureHex,
+			&i.IsPureSync,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCommitsMetaByRepo = `-- name: ListCommitsMetaByRepo :many
+SELECT
+    commit_hash,
+    parent_hashes,
+    author_id,
+    authored_at_rfc3339,
+    server_received_at,
+    message,
+    signer_type,
+    user_key_id,
+    server_key_id,
+    is_pure_sync
+FROM commits
+WHERE organization_id = $1 AND repo_id = $2
+`
+
+type ListCommitsMetaByRepoParams struct {
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+}
+
+type ListCommitsMetaByRepoRow struct {
+	CommitHash        string
+	ParentHashes      []string
+	AuthorID          uuid.UUID
+	AuthoredAtRfc3339 string
+	ServerReceivedAt  pgtype.Timestamptz
+	Message           string
+	SignerType        string
+	UserKeyID         *string
+	ServerKeyID       *string
+	IsPureSync        bool
+}
+
+func (q *Queries) ListCommitsMetaByRepo(ctx context.Context, arg ListCommitsMetaByRepoParams) ([]ListCommitsMetaByRepoRow, error) {
+	rows, err := q.db.Query(ctx, listCommitsMetaByRepo, arg.OrganizationID, arg.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCommitsMetaByRepoRow{}
+	for rows.Next() {
+		var i ListCommitsMetaByRepoRow
+		if err := rows.Scan(
+			&i.CommitHash,
+			&i.ParentHashes,
+			&i.AuthorID,
+			&i.AuthoredAtRfc3339,
+			&i.ServerReceivedAt,
+			&i.Message,
+			&i.SignerType,
+			&i.UserKeyID,
+			&i.ServerKeyID,
 			&i.IsPureSync,
 		); err != nil {
 			return nil, err

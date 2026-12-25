@@ -15,6 +15,7 @@ import (
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/clause"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
+	"github.com/spf13/cobra"
 )
 
 func execCLI(args []string, stdin string) (code int, stdout, stderr string) {
@@ -43,31 +44,37 @@ func readTestFile(t *testing.T, path string) string {
 }
 
 func TestRF1_RootCmdSubcommandsJSONAndHITL(t *testing.T) {
-	t.Run("RF-1: NewRootCmd registra los 6 subcomandos v0.1 en espanol, soporta --json y prohibe approve/merge/push/pull/clone", func(t *testing.T) {
-		root := NewRootCmd("0.1.0-test")
+	t.Run("RF-1: NewRootCmdWithDeps registra comandos v0.1 y v0.2 en espanol, prohibe approve/merge/review/push/pull/clone en todo el arbol y pasa check-guardrails", func(t *testing.T) {
+		root := NewRootCmdWithDeps("0.2.0-test", Deps{Secrets: NewMemorySecretStore()})
 		expected := map[string]bool{
+			// v0.1 locales
 			"fmt":          false,
 			"diff":         false,
 			"check":        false,
 			"keygen":       false,
 			"verify":       false,
 			"merge-driver": false,
+			// v0.2 remotos
+			"auth":     false,
+			"repo":     false,
+			"branch":   false,
+			"commit":   false,
+			"blame":    false,
+			"evidence": false,
+			"pr":       false,
 		}
-		forbidden := []string{"approve", "merge", "push", "pull", "clone"}
+		forbidden := map[string]bool{
+			"approve": true,
+			"merge":   true,
+			"review":  true,
+			"push":    true,
+			"pull":    true,
+			"clone":   true,
+		}
 
 		for _, c := range root.Commands() {
 			if _, ok := expected[c.Name()]; ok {
 				expected[c.Name()] = true
-			}
-			for _, f := range forbidden {
-				if c.Name() == f {
-					t.Fatalf("subcomando prohibido registrado: %q", c.Name())
-				}
-				for _, alias := range c.Aliases {
-					if alias == f {
-						t.Fatalf("alias prohibido registrado en %q: %q", c.Name(), alias)
-					}
-				}
 			}
 		}
 		for name, found := range expected {
@@ -76,7 +83,23 @@ func TestRF1_RootCmdSubcommandsJSONAndHITL(t *testing.T) {
 			}
 		}
 
-		// Ayuda en español con aviso legal.
+		var walk func(cmd *cobra.Command)
+		walk = func(cmd *cobra.Command) {
+			for _, sub := range cmd.Commands() {
+				if forbidden[strings.ToLower(sub.Name())] {
+					t.Fatalf("subcomando prohibido registrado bajo %q: %q", cmd.CommandPath(), sub.Name())
+				}
+				for _, alias := range sub.Aliases {
+					if forbidden[strings.ToLower(alias)] {
+						t.Fatalf("alias prohibido registrado en %q: %q", sub.CommandPath(), alias)
+					}
+				}
+				walk(sub)
+			}
+		}
+		walk(root)
+
+		// Ayuda en español con aviso legal y nota HITL.
 		code, stdout, stderr := execCLI([]string{"--help"}, "")
 		if code != 0 {
 			t.Fatalf("--help falló: code=%d stderr=%s", code, stderr)
@@ -85,8 +108,8 @@ func TestRF1_RootCmdSubcommandsJSONAndHITL(t *testing.T) {
 			t.Fatalf("--help no contiene el aviso legal esperado:\n%s", stdout)
 		}
 
-		// Error de subcomando prohibido en --json.
-		for _, f := range forbidden {
+		// Error de subcomando prohibido en --json (raíz y subárbol pr).
+		for f := range forbidden {
 			code, stdout, _ := execCLI([]string{"--json", f}, "")
 			if code != 2 {
 				t.Fatalf("comando prohibido %q devolvió code=%d, esperado 2", f, code)
@@ -100,6 +123,19 @@ func TestRF1_RootCmdSubcommandsJSONAndHITL(t *testing.T) {
 			}
 			if strings.Contains(env.Error.Message, "unknown command") {
 				t.Fatalf("mensaje de error de subcomando sin traducir al español: %q", env.Error.Message)
+			}
+		}
+		for _, prBad := range []string{"approve", "merge", "review"} {
+			code, stdout, _ := execCLI([]string{"--json", "pr", prBad}, "")
+			if code != 2 {
+				t.Fatalf("pr %q devolvió code=%d, esperado 2", prBad, code)
+			}
+			var env jsonErrorEnvelope
+			if err := json.Unmarshal([]byte(stdout), &env); err != nil {
+				t.Fatalf("salida --json inválida para pr %q: %v\nraw=%s", prBad, err, stdout)
+			}
+			if env.OK || env.Error.Code != "INVALID_ARGUMENTS" {
+				t.Fatalf("envelope JSON inesperado para pr %q: %+v", prBad, env)
 			}
 		}
 
