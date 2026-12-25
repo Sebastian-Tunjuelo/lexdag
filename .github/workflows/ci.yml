@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: Verificar specs, lint, tests y vulnerabilidades
+    name: Verificar specs, guardrails, lint, tests y vulnerabilidades
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,6 +26,12 @@ jobs:
       - name: Compuerta SDD (check-spec)
         run: go run ./cmd/guardrails check-spec
 
+      - name: Compuerta de arquitectura (check-guardrails)
+        run: go run ./cmd/guardrails check-guardrails
+
+      - name: Reglas SQL estáticas (sqlc vet vía tools.mod)
+        run: go tool -modfile tools.mod sqlc vet
+
       - name: Linter (golangci-lint v2 + depguard)
         uses: golangci/golangci-lint-action@v7
         with:
@@ -36,3 +42,47 @@ jobs:
 
       - name: Análisis de vulnerabilidades (govulncheck vía tools.mod)
         run: go tool -modfile tools.mod govulncheck ./...
+
+  integration-postgres:
+    name: Integración PostgreSQL 17 (RLS, migraciones y auditoría)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: lexdag
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: lexdag_dev_postgres_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lexdag"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      LEXDAG_REQUIRE_DB_TESTS: "1"
+      LEXDAG_TEST_SUPERUSER_DSN: postgres://postgres:lexdag_dev_postgres_password@localhost:5432/lexdag?sslmode=disable
+      LEXDAG_TEST_MIGRATOR_DSN: postgres://lexdag_migrator:lexdag_dev_migrator_password@localhost:5432/lexdag?sslmode=disable
+      LEXDAG_TEST_APP_DSN: postgres://lexdag_app:lexdag_dev_app_password@localhost:5432/lexdag?sslmode=disable
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Go desde go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Instalar cliente psql
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Crear roles sin BYPASSRLS
+        run: psql "$LEXDAG_TEST_SUPERUSER_DSN" -v ON_ERROR_STOP=1 -f docker/postgres/init/01-roles.sql
+
+      - name: Aplicar migraciones goose
+        run: go tool -modfile tools.mod goose -dir internal/storage/postgres/migrations postgres "$LEXDAG_TEST_MIGRATOR_DSN" up
+
+      - name: Pruebas de integración PostgreSQL con -race
+        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/auth/... ./internal/repo/... ./internal/httpapi/... ./cmd/lexdagd/...

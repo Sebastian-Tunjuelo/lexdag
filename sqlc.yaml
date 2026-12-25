@@ -1,0 +1,38 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    schema: "internal/storage/postgres/migrations"
+    queries: "internal/storage/postgres/queries"
+    gen:
+      go:
+        package: "db"
+        out: "internal/storage/postgres/db"
+        sql_package: "pgx/v5"
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: "uuid"
+            go_type: "github.com/google/uuid.UUID"
+          - db_type: "uuid"
+            nullable: true
+            go_type:
+              import: "github.com/google/uuid"
+              type: "UUID"
+              pointer: true
+    rules:
+      - no-set-local
+      - no-select-star
+      - no-audit-logs-mutation
+rules:
+  - name: no-set-local
+    message: "Usar SELECT set_config('app.org_id', $1, true) en lugar de SET LOCAL"
+    rule: |
+      query.sql.matches("(?is)\\bSET\\s+LOCAL\\b")
+  - name: no-select-star
+    message: "No usar SELECT *; enumerar columnas explícitamente"
+    rule: |
+      query.sql.matches("(?is)\\bSELECT\\s+(?:[a-z_][a-z0-9_]*\\.)?\\*")
+  - name: no-audit-logs-mutation
+    message: "audit_logs es inmutable: UPDATE, DELETE y TRUNCATE están prohibidos"
+    rule: |
+      query.sql.matches("(?is)\\b(UPDATE|DELETE\\s+FROM|TRUNCATE)\\s+(?:[a-z_][a-z0-9_]*\\.)?audit_logs\\b")

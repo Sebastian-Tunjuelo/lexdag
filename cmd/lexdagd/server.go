@@ -1,0 +1,166 @@
+package main
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/repo"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
+)
+
+const (
+	httpReadHeaderTimeout = 5 * time.Second
+	httpReadTimeout       = 15 * time.Second
+	httpWriteTimeout      = 30 * time.Second
+	httpIdleTimeout       = 60 * time.Second
+	httpMaxHeaderBytes    = 1 << 20
+	shutdownTimeout       = 10 * time.Second
+)
+
+// EnsureServerKey garantiza que la clave pública correspondiente a priv exista activa en server_keys.
+// Falla cerrado si key_id está revocado o si la clave pública almacenada no coincide.
+func EnsureServerKey(ctx context.Context, store *postgres.PreTenantStore, priv ed25519.PrivateKey, now time.Time) (string, error) {
+	if store == nil {
+		return "", errors.New("lexdagd: PreTenantStore nulo")
+	}
+	if len(priv) != ed25519.PrivateKeySize {
+		return "", errors.New("lexdagd: clave privada Ed25519 inválida")
+	}
+	pub, ok := priv.Public().(ed25519.PublicKey)
+	if !ok {
+		return "", errors.New("lexdagd: no se pudo derivar la clave pública del servidor")
+	}
+	keyID, err := dag.KeyID(pub)
+	if err != nil {
+		return "", fmt.Errorf("lexdagd: error al calcular key_id del servidor: %w", err)
+	}
+
+	existing, err := store.GetServerKeyByID(ctx, keyID)
+	if err != nil {
+		if !errors.Is(err, postgres.ErrNotFound) {
+			return "", fmt.Errorf("lexdagd: error al consultar server_keys: %w", err)
+		}
+		if _, regErr := store.RegisterServerKey(ctx, keyID, pub, "lexdagd", now.UTC()); regErr != nil {
+			return "", fmt.Errorf("lexdagd: error al registrar clave de servidor: %w", regErr)
+		}
+		return keyID, nil
+	}
+
+	if subtle.ConstantTimeCompare(existing.PublicKey, pub) != 1 {
+		return "", errors.New("lexdagd: discrepancia entre clave pública configurada y server_keys")
+	}
+	if existing.RevokedAt.Valid {
+		return "", errors.New("lexdagd: LEXDAG_SIGNING_KEY está revocada en server_keys")
+	}
+	return keyID, nil
+}
+
+// Run inicia el pool PostgreSQL, valida privilegios/clave de servidor y levanta el servidor HTTP
+// hasta que ctx sea cancelado (realizando apagado ordenado).
+func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr string)) error {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	pool, err := postgres.NewPool(ctx, postgres.PoolConfig{
+		DSN:            cfg.AppDSN,
+		SimpleProtocol: cfg.DBSimpleProtocol,
+	})
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	if err := postgres.VerifyRoleSafety(ctx, pool); err != nil {
+		return err
+	}
+
+	keyID, err := EnsureServerKey(ctx, postgres.NewPreTenantStore(pool), cfg.SigningKey, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	logger.Info("clave de firma del servidor verificada", slog.String("server_key_id", keyID))
+
+	hasher, err := auth.NewPasswordHasher(auth.Argon2Config{
+		MaxConcurrent: cfg.Argon2MaxConcurrent,
+	})
+	if err != nil {
+		return err
+	}
+
+	authSvc, err := auth.NewService(pool, hasher, cfg.SigningKey, auth.ServiceOptions{
+		SessionTTL: cfg.SessionTTL,
+	})
+	if err != nil {
+		return err
+	}
+
+	repoSvc, err := repo.NewService(pool, cfg.SigningKey, repo.ServiceOptions{})
+	if err != nil {
+		return err
+	}
+
+	apiSrv, err := httpapi.NewServer(httpapi.ServerConfig{
+		AllowedOrigins: cfg.AllowedOrigins,
+		CookieSecure:   cfg.CookieSecure,
+		EnableDocs:     cfg.EnableDocs,
+		Proxy: httpapi.ProxyConfig{
+			SharedSecret:      cfg.ProxySharedSecret,
+			TrustProxyHeaders: cfg.TrustProxyHeaders,
+		},
+	}, authSvc, repoSvc)
+	if err != nil {
+		return err
+	}
+
+	lc := net.ListenConfig{}
+	ln, err := lc.Listen(ctx, "tcp", cfg.ListenAddr)
+	if err != nil {
+		return fmt.Errorf("lexdagd: error al escuchar en %s: %w", cfg.ListenAddr, err)
+	}
+
+	httpSrv := &http.Server{
+		Handler:           apiSrv.Router,
+		ReadHeaderTimeout: httpReadHeaderTimeout,
+		ReadTimeout:       httpReadTimeout,
+		WriteTimeout:      httpWriteTimeout,
+		IdleTimeout:       httpIdleTimeout,
+		MaxHeaderBytes:    httpMaxHeaderBytes,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("lexdagd escuchando", slog.String("addr", ln.Addr().String()))
+		if onReady != nil {
+			onReady(ln.Addr().String())
+		}
+		if serveErr := httpSrv.Serve(ln); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+			errCh <- serveErr
+			return
+		}
+		errCh <- nil
+	}()
+
+	select {
+	case serveErr := <-errCh:
+		return serveErr
+	case <-ctx.Done():
+		logger.Info("iniciando apagado ordenado de lexdagd")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if shutErr := httpSrv.Shutdown(shutdownCtx); shutErr != nil {
+			return fmt.Errorf("lexdagd: error en shutdown ordenado: %w", shutErr)
+		}
+		return <-errCh
+	}
+}

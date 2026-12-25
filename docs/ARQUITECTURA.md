@@ -1,6 +1,6 @@
 # Arquitectura técnica de `lexdag`
 
-> **Propósito.** Referencia técnica viva (equivalente a `architecture-overview.md`): topología, fronteras de módulos, multi-tenancy (RLS), flujos críticos, seguridad, entornos y catálogo estable de códigos de error. Para visión, decisiones `D-01..D-15` y fuera de alcance ver [`.agents/CONTEXT.md`](../.agents/CONTEXT.md).
+> **Propósito.** Referencia técnica viva (equivalente a `architecture-overview.md`): topología, fronteras de módulos, multi-tenancy (RLS), flujos críticos, seguridad, entornos y catálogo estable de códigos de error. Para visión, decisiones `D-01..D-17` y fuera de alcance ver [`.agents/CONTEXT.md`](../.agents/CONTEXT.md).
 
 ---
 
@@ -136,3 +136,11 @@ Usados en respuestas RFC 9457 (`application/problem+json`) y en la salida `--jso
 | `RESOURCE_NOT_FOUND` | `404` | Recurso inexistente o fuera de la organización (anti-IDOR) |
 | `CSRF_VALIDATION_FAILED` | `403` | `Origin` o header CSRF inválido en petición autenticada por cookie |
 | `RATE_LIMIT_EXCEEDED` | `429` | Se excedió el límite de solicitudes permitido |
+| `UNAUTHORIZED` | `401` | Credenciales ausentes, inválidas, expiradas o revocadas |
+| `FORBIDDEN` | `403` | Principal autenticado sin rol o scope efectivo suficiente |
+| `HUMAN_SESSION_REQUIRED` | `403` | Operación HITL reservada a sesión humana opaca en interfaz web |
+| `INVALID_REQUEST` | `400` / `413` | Petición malformada o cuerpo que excede el límite permitido |
+| `VALIDATION_ERROR` | `422` | Error de validación de esquema o parámetros de entrada |
+| `CONFLICT` | `409` | Conflicto de unicidad o estado (p. ej. invitación pendiente duplicada o correo ya registrado) |
+| `SERVICE_UNAVAILABLE` | `503` | Saturación temporal del semáforo `Argon2id` o dependencia no disponible |
+| `INTERNAL_ERROR` | `500` | Error interno no controlado (sin filtrar detalles internos) |

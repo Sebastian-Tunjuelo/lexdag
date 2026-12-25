@@ -1,0 +1,65 @@
+-- name: CreateRepository :one
+INSERT INTO repositories (
+    id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at
+)
+VALUES ($1, $2, $3, $4, $5, 'main', $6, $7, $7)
+RETURNING id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at;
+
+-- name: GetRepositoryByOrgAndID :one
+SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
+FROM repositories
+WHERE organization_id = $1 AND id = $2;
+
+-- name: ListActiveRepositoriesByOrg :many
+SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
+FROM repositories
+WHERE organization_id = $1 AND archived_at IS NULL
+ORDER BY created_at DESC, id ASC;
+
+-- name: ListAllRepositoriesByOrg :many
+SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
+FROM repositories
+WHERE organization_id = $1
+ORDER BY created_at DESC, id ASC;
+
+-- name: UpdateRepository :one
+UPDATE repositories
+SET name = $3,
+    description = $4,
+    archived_at = $5,
+    updated_at = $6
+WHERE organization_id = $1 AND id = $2
+RETURNING id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at;
+
+-- name: CreateBranch :one
+INSERT INTO branches (
+    organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+RETURNING organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at;
+
+-- name: GetBranch :one
+SELECT organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at
+FROM branches
+WHERE organization_id = $1 AND repo_id = $2 AND name = $3;
+
+-- name: ListBranchesByRepo :many
+SELECT organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at
+FROM branches
+WHERE organization_id = $1 AND repo_id = $2
+ORDER BY is_protected DESC, name ASC;
+
+-- name: UpdateBranchHeadCAS :one
+UPDATE branches
+SET head_commit_hash = sqlc.arg(new_head_commit_hash),
+    updated_at = sqlc.arg(updated_at)
+WHERE organization_id = sqlc.arg(organization_id)
+  AND repo_id = sqlc.arg(repo_id)
+  AND name = sqlc.arg(name)
+  AND is_protected = false
+  AND head_commit_hash = sqlc.arg(expected_parent_hash)
+RETURNING organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at;
+
+-- name: DeleteUnprotectedBranch :execrows
+DELETE FROM branches
+WHERE organization_id = $1 AND repo_id = $2 AND name = $3 AND is_protected = false;

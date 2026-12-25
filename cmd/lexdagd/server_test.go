@@ -1,0 +1,239 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
+)
+
+func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
+	kp, err := dag.GenerateKeyPair(nil)
+	if err != nil {
+		t.Fatalf("GenerateKeyPair: %v", err)
+	}
+	hexSeed := hex.EncodeToString(kp.PrivateKey.Seed())
+
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(kp.PrivateKey)
+	if err != nil {
+		t.Fatalf("MarshalPKCS8PrivateKey: %v", err)
+	}
+	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}))
+
+	t.Run("RF-7: ParseSigningKey acepta semilla hex de 64 chars y PEM PKCS#8 y no filtra secreto", func(t *testing.T) {
+		gotHex, err := ParseSigningKey(hexSeed)
+		if err != nil || !ed25519.PrivateKey.Equal(gotHex, kp.PrivateKey) {
+			t.Fatalf("ParseSigningKey(hex) falló: %v", err)
+		}
+		gotPEM, err := ParseSigningKey(pemKey)
+		if err != nil || !ed25519.PrivateKey.Equal(gotPEM, kp.PrivateKey) {
+			t.Fatalf("ParseSigningKey(PEM) falló: %v", err)
+		}
+		badSecret := "secreto-invalido-no-filtrar"
+		_, err = ParseSigningKey(badSecret)
+		if err == nil || strings.Contains(err.Error(), badSecret) {
+			t.Fatalf("error debía existir y no filtrar la clave: %v", err)
+		}
+	})
+
+	t.Run("RF-7: LoadConfig falla cerrado si faltan variables obligatorias", func(t *testing.T) {
+		base := map[string]string{
+			"LEXDAG_APP_DSN":         "postgres://lexdag_app:pass@localhost:5432/lexdag?sslmode=disable",
+			"LEXDAG_SIGNING_KEY":     hexSeed,
+			"LEXDAG_ALLOWED_ORIGINS": "http://localhost:5173",
+		}
+		getenv := func(m map[string]string) func(string) string {
+			return func(k string) string { return m[k] }
+		}
+
+		cfg, err := LoadConfig(getenv(base))
+		if err != nil {
+			t.Fatalf("LoadConfig válido falló: %v", err)
+		}
+		if cfg.ListenAddr != ":8080" || !cfg.CookieSecure || !cfg.EnableDocs || cfg.Argon2MaxConcurrent != 2 {
+			t.Fatalf("defaults inesperados: %+v", cfg)
+		}
+
+		for _, required := range []string{"LEXDAG_APP_DSN", "LEXDAG_SIGNING_KEY", "LEXDAG_ALLOWED_ORIGINS"} {
+			m := make(map[string]string, len(base))
+			for k, v := range base {
+				if k != required {
+					m[k] = v
+				}
+			}
+			if _, err := LoadConfig(getenv(m)); err == nil {
+				t.Fatalf("LoadConfig debía fallar si falta %s", required)
+			}
+		}
+	})
+}
+
+func TestRF7_ServerStartupShutdownAndEnsureServerKey(t *testing.T) {
+	appDSN := strings.TrimSpace(os.Getenv("LEXDAG_TEST_APP_DSN"))
+	require := os.Getenv("LEXDAG_REQUIRE_DB_TESTS") == "1"
+	if appDSN == "" {
+		if require {
+			t.Fatal("LEXDAG_REQUIRE_DB_TESTS=1 pero falta LEXDAG_TEST_APP_DSN")
+		}
+		t.Skip("omitida prueba de integración lexdagd: defina LEXDAG_TEST_APP_DSN")
+	}
+
+	t.Run("RF-7: EnsureServerKey registra clave nueva, rechaza clave revocada y Run soporta shutdown ordenado", func(t *testing.T) {
+		ctx := context.Background()
+		pool, err := postgres.NewPool(ctx, postgres.PoolConfig{DSN: appDSN})
+		if err != nil {
+			t.Fatalf("NewPool: %v", err)
+		}
+		defer pool.Close()
+
+		store := postgres.NewPreTenantStore(pool)
+		kp, err := dag.GenerateKeyPair(nil)
+		if err != nil {
+			t.Fatalf("GenerateKeyPair: %v", err)
+		}
+
+		// Registro inicial + re-verificación idempotente.
+		now := time.Now().UTC()
+		id1, err := EnsureServerKey(ctx, store, kp.PrivateKey, now)
+		if err != nil {
+			t.Fatalf("EnsureServerKey inicial falló: %v", err)
+		}
+		id2, err := EnsureServerKey(ctx, store, kp.PrivateKey, now)
+		if err != nil || id1 != id2 {
+			t.Fatalf("EnsureServerKey idempotente falló: %s vs %s err=%v", id1, id2, err)
+		}
+
+		// Arranque y apagado ordenado de Run en puerto efímero.
+		runCtx, cancel := context.WithCancel(context.Background())
+		readyCh := make(chan string, 1)
+		doneCh := make(chan error, 1)
+		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+		go func() {
+			doneCh <- Run(runCtx, Config{
+				ListenAddr:          "127.0.0.1:0",
+				AppDSN:              appDSN,
+				SigningKey:          kp.PrivateKey,
+				AllowedOrigins:      []string{"http://localhost:5173"},
+				CookieSecure:        false,
+				SessionTTL:          24 * time.Hour,
+				Argon2MaxConcurrent: 2,
+				EnableDocs:          true,
+			}, logger, func(addr string) {
+				readyCh <- addr
+			})
+		}()
+
+		select {
+		case addr := <-readyCh:
+			resp, err := http.Get("http://" + addr + "/healthz")
+			if err != nil {
+				cancel()
+				t.Fatalf("GET /healthz falló: %v", err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
+				cancel()
+				t.Fatalf("esperaba 200 en /healthz, obtuve %d", resp.StatusCode)
+			}
+			cancel()
+		case err := <-doneCh:
+			t.Fatalf("Run terminó antes de estar listo: %v", err)
+		case <-time.After(10 * time.Second):
+			cancel()
+			t.Fatal("timeout esperando arranque de lexdagd")
+		}
+
+		select {
+		case err := <-doneCh:
+			if err != nil {
+				t.Fatalf("shutdown ordenado retornó error: %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("timeout esperando shutdown ordenado de lexdagd")
+		}
+
+		// Revocar la clave y verificar fallo cerrado.
+		if _, err := store.RevokeServerKey(ctx, kp.KeyID, now.Add(time.Second)); err != nil {
+			t.Fatalf("RevokeServerKey: %v", err)
+		}
+		if _, err := EnsureServerKey(ctx, store, kp.PrivateKey, now.Add(2*time.Second)); err == nil {
+			t.Fatal("EnsureServerKey debía rechazar clave revocada")
+		}
+	})
+}
+
+func TestRF2_ServerKeysCommand(t *testing.T) {
+	appDSN := strings.TrimSpace(os.Getenv("LEXDAG_TEST_APP_DSN"))
+	require := os.Getenv("LEXDAG_REQUIRE_DB_TESTS") == "1"
+	if appDSN == "" {
+		if require {
+			t.Fatal("LEXDAG_REQUIRE_DB_TESTS=1 pero falta LEXDAG_TEST_APP_DSN")
+		}
+		t.Skip("omitida prueba de integración server-keys: defina LEXDAG_TEST_APP_DSN")
+	}
+
+	t.Run("RF-2: lexdagd server-keys list y revoke gestionan server_keys y bloquean arranque tras revocar", func(t *testing.T) {
+		ctx := context.Background()
+		pool, err := postgres.NewPool(ctx, postgres.PoolConfig{DSN: appDSN})
+		if err != nil {
+			t.Fatalf("NewPool: %v", err)
+		}
+		defer pool.Close()
+
+		store := postgres.NewPreTenantStore(pool)
+		kp, err := dag.GenerateKeyPair(nil)
+		if err != nil {
+			t.Fatalf("GenerateKeyPair: %v", err)
+		}
+		now := time.Now().UTC()
+		if _, err := EnsureServerKey(ctx, store, kp.PrivateKey, now); err != nil {
+			t.Fatalf("EnsureServerKey: %v", err)
+		}
+
+		getenv := func(k string) string {
+			if k == "LEXDAG_APP_DSN" {
+				return appDSN
+			}
+			return ""
+		}
+
+		var listBuf bytes.Buffer
+		if err := RunServerKeysCommand(ctx, []string{"list"}, getenv, &listBuf); err != nil {
+			t.Fatalf("server-keys list falló: %v", err)
+		}
+		if !strings.Contains(listBuf.String(), kp.KeyID) || !strings.Contains(listBuf.String(), "activa") {
+			t.Fatalf("salida list inesperada: %s", listBuf.String())
+		}
+
+		var revBuf bytes.Buffer
+		if err := RunServerKeysCommand(ctx, []string{"revoke", "--key-id", kp.KeyID}, getenv, &revBuf); err != nil {
+			t.Fatalf("server-keys revoke falló: %v", err)
+		}
+		if !strings.Contains(revBuf.String(), kp.KeyID) {
+			t.Fatalf("salida revoke inesperada: %s", revBuf.String())
+		}
+
+		// Revocar de nuevo debe fallar.
+		if err := RunServerKeysCommand(ctx, []string{"revoke", "--key-id", kp.KeyID}, getenv, &revBuf); err == nil {
+			t.Fatal("segunda revocación debía fallar")
+		}
+
+		// Arrancar con la clave revocada debe fallar cerrado.
+		if _, err := EnsureServerKey(ctx, store, kp.PrivateKey, now.Add(time.Minute)); err == nil {
+			t.Fatal("EnsureServerKey debía fallar cerrado tras revocar con server-keys revoke")
+		}
+	})
+}
