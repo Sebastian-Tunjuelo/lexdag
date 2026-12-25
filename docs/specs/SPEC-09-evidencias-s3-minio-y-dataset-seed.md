@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | Aprobada |
+| Estado | Implementada |
 | Etapa | 9 — Hito `v0.2` (Almacenamiento de Evidencias S3/MinIO y Dataset Seed CC BY 4.0) |
 | Tareas | ENG-090, ENG-091, ENG-092, ENG-093 |
 | Referencias | `.agents/CONTEXT.md` §2.2, §2.4, §3, §4, §6, §9 (`D-02`, `D-04`, `D-10`, `D-11`, `D-16`, `D-17`), §11 · `GLOSSARY.md` · `NOTICE` · `SECURITY.md` · `docs/ARQUITECTURA.md` §2, §3, §4, §6, §7 · `ADR-0003` · `ADR-0004` · `SPEC-06` · `SPEC-07` · `SPEC-08` |
@@ -295,3 +295,4 @@ Ninguna a la fecha de esta versión.
 | 2026-12-23 | Creación en estado `En revisión` | Tarea `SPEC-09` del taskboard (`v0.2` — Etapa 9) |
 | 2026-12-25 | Ajustes de auditoría técnica (continúa `En revisión`): retiro de `MaxBodyBytes` global en `chi`, margen de `64 KiB` para *envelope* `multipart/form-data`, *deadlines* por ruta en `chi`, regla determinística de detección MIME para tipos textuales (`text/markdown`, `text/csv`, `application/json`), `CHECK` excluyente `NOT NULL` contra `MATCH SIMPLE` + lista blanca `content_type` y validación de `ref_clause_id` | Hallazgos de auditoría previa a aprobación humana de `SPEC-09` |
 | 2026-12-25 | Aprobada por líder humano (Sebastián Tunjuelo) tras auditoría técnica | Habilita la implementación de `ENG-090..ENG-093` |
+| 2026-12-25 | Implementada (`ENG-090..ENG-093`): migraciones `0006`–`0007` + `sqlc`, `internal/storage/blobs` (MinIO/R2 + `MemoryStore`), `internal/evidence`, endpoints REST (`Huma v2` + rutas binarias directas en `chi`), `datasets/demo-v02/` CC BY 4.0, `lexdagd seed` idempotente, CI y pruebas `RF-1..RF-7` en verde contra Postgres 17 y MinIO reales | Cierre atómico de Etapa 9 (`v0.2`) |

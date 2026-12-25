@@ -13,8 +13,11 @@ import (
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/repo"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/blobs"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
 )
 
@@ -110,15 +113,38 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		return err
 	}
 
+	s3Store, err := blobs.NewS3Store(ctx, cfg.S3)
+	if err != nil {
+		return err
+	}
+	if cfg.S3.AutoCreateBucket {
+		if err := s3Store.EnsureBucket(ctx); err != nil {
+			return err
+		}
+	}
+
+	evidenceSvc, err := evidence.NewService(pool, s3Store, cfg.SigningKey, evidence.ServiceOptions{
+		MaxBytes: cfg.MaxEvidenceBytes,
+	})
+	if err != nil {
+		return err
+	}
+
+	prSvc, err := pr.NewService(pool, cfg.SigningKey, pr.ServiceOptions{})
+	if err != nil {
+		return err
+	}
+
 	apiSrv, err := httpapi.NewServer(httpapi.ServerConfig{
-		AllowedOrigins: cfg.AllowedOrigins,
-		CookieSecure:   cfg.CookieSecure,
-		EnableDocs:     cfg.EnableDocs,
+		AllowedOrigins:   cfg.AllowedOrigins,
+		CookieSecure:     cfg.CookieSecure,
+		EnableDocs:       cfg.EnableDocs,
+		MaxEvidenceBytes: cfg.MaxEvidenceBytes,
 		Proxy: httpapi.ProxyConfig{
 			SharedSecret:      cfg.ProxySharedSecret,
 			TrustProxyHeaders: cfg.TrustProxyHeaders,
 		},
-	}, authSvc, repoSvc)
+	}, authSvc, repoSvc, evidenceSvc, prSvc)
 	if err != nil {
 		return err
 	}

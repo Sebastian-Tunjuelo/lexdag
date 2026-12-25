@@ -57,6 +57,7 @@ type Commit struct {
 	UserKeyID           *string
 	ServerKeyID         *string
 	SignatureHex        string
+	IsPureSync          bool
 }
 
 type CommitDocument struct {
@@ -71,6 +72,26 @@ type CommitDocument struct {
 	RawMarkdown    string
 	TermsJson      []byte
 	ClausesJson    []byte
+}
+
+type EvidenceItem struct {
+	ID               uuid.UUID
+	OrganizationID   uuid.UUID
+	RepoID           uuid.UUID
+	Kind             string
+	Title            string
+	Description      string
+	RefCommitHash    *string
+	RefDocKey        *string
+	RefClauseID      *string
+	BlobKey          *string
+	OriginalFilename *string
+	ContentType      *string
+	ByteSize         *int64
+	ContentSha256    string
+	SourceUrl        *string
+	CreatedBy        uuid.UUID
+	CreatedAt        pgtype.Timestamptz
 }
 
 type Invitation struct {
@@ -116,6 +137,71 @@ type PersonalAccessToken struct {
 	RevokedAt      pgtype.Timestamptz
 	LastUsedAt     pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
+}
+
+type PrCheck struct {
+	ID               uuid.UUID
+	OrganizationID   uuid.UUID
+	RepoID           uuid.UUID
+	PrID             uuid.UUID
+	HeadCommitHash   string
+	TargetCommitHash string
+	CheckType        string
+	Status           string
+	CriticalCount    int32
+	WarningCount     int32
+	FindingsJson     []byte
+	Summary          string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type PrCitation struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+	PrID           uuid.UUID
+	TargetKey      string
+	EvidenceID     uuid.UUID
+	Note           string
+	CreatedBy      uuid.UUID
+	CreatedAt      pgtype.Timestamptz
+}
+
+type PrReview struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+	PrID           uuid.UUID
+	CommitHash     string
+	ReviewerID     uuid.UUID
+	Decision       string
+	Comment        string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type PullRequest struct {
+	ID                  uuid.UUID
+	OrganizationID      uuid.UUID
+	RepoID              uuid.UUID
+	PrNumber            int32
+	Title               string
+	Description         string
+	SourceBranch        string
+	TargetBranch        string
+	Status              string
+	BaseCommitHash      string
+	HeadCommitHash      string
+	MergeCommitHash     *string
+	GateAttestationHash *string
+	GateAttestationJson []byte
+	CreatedBy           uuid.UUID
+	MergedBy            *uuid.UUID
+	ClosedBy            *uuid.UUID
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	MergedAt            pgtype.Timestamptz
+	ClosedAt            pgtype.Timestamptz
 }
 
 type Repository struct {

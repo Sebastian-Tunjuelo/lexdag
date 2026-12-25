@@ -192,7 +192,7 @@ func TestRF6_CSRFProxyRateLimitAndHardening(t *testing.T) {
 		srv, err := NewServer(ServerConfig{
 			AllowedOrigins: []string{"http://localhost:5173"},
 			MaxBodyBytes:   64,
-		}, nil, nil)
+		}, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("NewServer: %v", err)
 		}
@@ -209,7 +209,7 @@ func TestRF7_HealthzOpenAPIAndDocs(t *testing.T) {
 		srv, err := NewServer(ServerConfig{
 			AllowedOrigins: []string{"http://localhost:5173"},
 			EnableDocs:     true,
-		}, nil, nil)
+		}, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("NewServer: %v", err)
 		}
@@ -275,7 +275,7 @@ func TestRF7_HealthzOpenAPIAndDocs(t *testing.T) {
 		srvNoDocs, err := NewServer(ServerConfig{
 			AllowedOrigins: []string{"http://localhost:5173"},
 			EnableDocs:     false,
-		}, nil, nil)
+		}, nil, nil, nil, nil)
 		if err != nil {
 			t.Fatalf("NewServer no docs: %v", err)
 		}

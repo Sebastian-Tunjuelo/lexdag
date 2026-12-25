@@ -1,0 +1,21 @@
+RESUMEN SINTÉTICO DE AUDITORÍA TÉCNICA SOC 2 (DEMOSTRATIVO)
+============================================================
+
+Organización: Acme SaaS Legal (Demo)
+Repositorio: contratos-saas
+Fecha de emisión sintética: 2026-12-01
+Clasificación: Documento ficticio para pruebas de `lexdag` (sin PII)
+
+1. Alcance evaluado
+   - Controles de disponibilidad y monitoreo mensual de plataforma en la nube.
+   - Gestión de cambios con firmas criptográficas Ed25519 y auditoría encadenada.
+   - Aislamiento lógico multi-organización mediante Row-Level Security en PostgreSQL.
+
+2. Resultados sintéticos
+   - Disponibilidad observada en el período demostrativo: 99.94 %.
+   - Incidentes críticos de seguridad registrados: 0.
+   - Tiempo promedio de notificación interna de eventos: 18 horas.
+
+3. Observación legal
+   Este archivo contiene únicamente texto demostrativo sintético sin datos
+   personales ni certificaciones reales. No constituye un informe SOC 2 oficial.

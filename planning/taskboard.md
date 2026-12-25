@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-25.** **Hito `v0.1` completado (`SPEC-01..SPEC-05`) y `SPEC-06..SPEC-08` (`v0.2` — Etapas 6, 7 y 8) `Implementada`.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. `ADR-0001` y `ADR-0002` en `accepted`; `ADR-0003` y `ADR-0004` continúan en `proposed` hasta `SPEC-12`. **`SPEC-09` en estado `Aprobada`** tras auditoría técnica; lista para iniciar `ENG-090..ENG-093`.
+**Corte del 2026-12-25.** **Hito `v0.1` completado (`SPEC-01..SPEC-05`) y `SPEC-06..SPEC-10` (`v0.2` — Etapas 6, 7, 8, 9 y 10) `Implementada`.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. `ADR-0001` y `ADR-0002` en `accepted`; `ADR-0003` y `ADR-0004` continúan en `proposed` hasta `SPEC-12`. Siguiente paso: redactar y revisar **`SPEC-11`** (CLI remoto y comandos de PR/citas/verify).
 
 ## Reglas del tablero
 
@@ -15,7 +15,7 @@
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Ninguna tarea `En curso` (lista `ENG-090` para iniciar) |
+| *(vacío)* | — | — | Ninguna tarea `En curso` (siguiente: redactar `SPEC-11`) |
 
 ---
 
@@ -29,10 +29,7 @@ Ninguna tarea bloqueada.
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| ENG-090 | Servicio `minio` en `docker-compose.yml`, config `LEXDAG_S3_*`, migraciones `goose` `0006..0007` (`evidence_items`, `FORCE RLS`, append-only) y consultas `sqlc` | `SPEC-09` (`Aprobada`) | Lista para iniciar (`SPEC-09` §3 `RF-1`, §5.4, §6.1) |
-| ENG-091 | `internal/storage/blobs` (`BlobStore`, `S3Store` MinIO/R2, `MemoryStore`) y servicio `internal/evidence` (MIME, SHA-256 en servidor, auditoría Ed25519) | `ENG-090` | `SPEC-09` §3 `RF-2`, `RF-3`, `RF-4`, `RF-5` |
-| ENG-092 | Endpoints REST en `internal/httpapi` (`Huma v2` JSON + carga `multipart` y descarga `attachment` directas en `chi`, `MaxBodyBytes` por grupo) | `ENG-091` | `SPEC-09` §5.3 |
-| ENG-093 | Dataset CC BY 4.0 en `datasets/demo-v02/`, comando idempotente `lexdagd seed` + `just seed`, pruebas `RF-1..RF-7` (Postgres 17 + MinIO reales) y cierre atómico | `ENG-092` | `SPEC-09` §3 `RF-6`, `RF-7`, §9 |
+| *(vacío)* | — | — | Próxima especificación JIT: `SPEC-11` (`v0.2` — Etapa 11, CLI remoto) |
 
 ---
 
@@ -87,3 +84,11 @@ Ninguna tarea bloqueada.
 | ENG-082 | Endpoints REST `internal/httpapi` (`Huma v2`, `MapError` dominio/parser, `/api/v1/parse`, `/api/v1/format` con `MaxParseBytes` y rate limit) y `lexdagd server-keys list\|revoke` | 2026-12-23 |
 | ENG-083 | Pruebas `RF-1..RF-8` (`-race`, Postgres 17 real en `:5433`, concurrencia CAS, anti-*backdating*, cross-tenant `404`, `VerifyOrgAuditChain`), `justfile`/CI y cierre `P-2` → `D-17` | 2026-12-23 |
 | SPEC-09 | Auditoría técnica, correcciones (multipart `+64 KiB`, MIME textual, `CHECK NOT NULL`, `MaxBodyBytes`/deadlines) y aprobación humana de `SPEC-09` | 2026-12-25 |
+| ENG-090 | Servicio `minio` (`pgsty/minio:latest`) en `docker-compose.yml`, config `LEXDAG_S3_*`, migraciones `goose` `0006..0007` (`evidence_items`, `FORCE RLS`, append-only, `CHECK` excluyentes `NOT NULL`) y consultas `sqlc` | 2026-12-25 |
+| ENG-091 | `internal/storage/blobs` (`BlobStore`, `S3Store` con checksums bajo demanda, `MemoryStore`) y servicio `internal/evidence` (MIME determinístico, SHA-256 en servidor, limpieza compensatoria y auditoría Ed25519) | 2026-12-25 |
+| ENG-092 | Endpoints REST en `internal/httpapi` (`Huma v2` JSON + `multipart` y descarga `attachment` directas en `chi`, retiro de `MaxBodyBytes` raíz, margen `+64 KiB`, *deadlines* 60 s) y wiring S3 en `cmd/lexdagd` | 2026-12-25 |
+| ENG-093 | Dataset CC BY 4.0 en `datasets/demo-v02/`, paquete `internal/seed`, `lexdagd seed` + `just seed`, CI MinIO y pruebas `RF-1..RF-7` (Postgres 17 `:5433` + MinIO `:9002` reales, `-race`) | 2026-12-25 |
+| ENG-100 | Dominio puro `ThreeWayMergeTrees` (`internal/domain/dag`) y 4 Merge Gates + `ExtractSubstantiveChanges` + `ResolveApproverEligibility` + `HashGateAttestationV1` (`internal/domain/governance`) con TDD y `rapid` (`RF-1`) | 2026-12-25 |
+| ENG-101 | Migraciones `goose` `0008..0009` (`commits.is_pure_sync`, `pull_requests`, `pr_citations`, `pr_reviews`, `pr_checks`, `FORCE RLS`, `pr_reviews` append-only) y consultas `sqlc` (`RF-2`) | 2026-12-25 |
+| ENG-102 | Auditoría `auth.human_session_required` y servicio `internal/pr` (ciclo PR, diff, `sync` puro vs. `409 MERGE_CONFLICT`, citas Gate 1, checks determinísticos + `retry`, revisiones HITL, 4 Merge Gates y `Merge` CAS idempotente con `gate_attestation_hash`) | 2026-12-25 |
+| ENG-103 | 15 endpoints REST `Huma v2` en `internal/httpapi` (extensiones RFC 9457 `conflicts`/`failed_gates`, rate limit `checks/retry`), wiring `cmd/lexdagd`, pruebas `RF-1..RF-8` (Postgres 17 real, `-race`, carrera CAS, cross-tenant `404`) y cierre atómico | 2026-12-25 |

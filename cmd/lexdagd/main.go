@@ -22,6 +22,14 @@ func main() {
 		return
 	}
 
+	if len(os.Args) >= 2 && os.Args[1] == "seed" {
+		if err := RunSeedCommand(ctx, os.Args[2:], os.Getenv, os.Stdout); err != nil {
+			logger.Error("comando seed falló", slog.String("error", err.Error()))
+			os.Exit(1)
+		}
+		return
+	}
+
 	cfg, err := LoadConfig(os.Getenv)
 	if err != nil {
 		logger.Error("configuración inválida de arranque", slog.String("error", err.Error()))

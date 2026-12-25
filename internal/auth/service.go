@@ -35,8 +35,9 @@ const (
 	auditActionPATRevoked  = "pat.revoked"
 	auditActionInvCreated  = "invitation.created"
 	auditActionInvRevoked  = "invitation.revoked"
-	auditActionInvAccepted = "invitation.accepted"
-	auditActionAgentForb   = "auth.agent_action_forbidden"
+	auditActionInvAccepted     = "invitation.accepted"
+	auditActionAgentForb       = "auth.agent_action_forbidden"
+	auditActionHumanSessionReq = "auth.human_session_required"
 )
 
 // ServiceOptions configura parámetros temporales del servicio de autenticación.
@@ -468,6 +469,10 @@ func (s *Service) ResolveOrgAccess(ctx context.Context, p Principal, orgID uuid.
 			return OrgContext{}, newError(http.StatusForbidden, ErrCodeAgentActionForb, de.Message, nil)
 		}
 		if errors.As(authErr, &de) && de.Code == governance.ErrCodeHumanSessionRequired {
+			s.recordHumanSessionRequired(ctx, orgID, p, map[string]any{
+				"required_scope":        string(required),
+				"require_human_session": requireHuman,
+			})
 			return OrgContext{}, newError(http.StatusForbidden, ErrCodeHumanSessionReq, de.Message, nil)
 		}
 		if errors.As(authErr, &de) && de.Code == governance.ErrCodeForbidden {
@@ -1059,6 +1064,14 @@ func (s *Service) AcceptInvitation(ctx context.Context, orgID uuid.UUID, actor *
 }
 
 func (s *Service) recordAgentForbidden(ctx context.Context, orgID uuid.UUID, p Principal, meta map[string]any) {
+	s.recordAuthRejection(ctx, orgID, p, auditActionAgentForb, meta)
+}
+
+func (s *Service) recordHumanSessionRequired(ctx context.Context, orgID uuid.UUID, p Principal, meta map[string]any) {
+	s.recordAuthRejection(ctx, orgID, p, auditActionHumanSessionReq, meta)
+}
+
+func (s *Service) recordAuthRejection(ctx context.Context, orgID uuid.UUID, p Principal, action string, meta map[string]any) {
 	now := s.clock().UTC().Truncate(time.Microsecond)
 	actorID := p.UserID
 	actorType := actorTypeForMethod(p.Method)
@@ -1067,7 +1080,7 @@ func (s *Service) recordAgentForbidden(ctx context.Context, orgID uuid.UUID, p P
 			ActorType:    actorType,
 			ActorID:      &actorID,
 			TokenID:      p.TokenID,
-			Action:       auditActionAgentForb,
+			Action:       action,
 			ResourceType: "authorization",
 			ResourceID:   orgID.String(),
 			Metadata:     meta,
@@ -1078,6 +1091,7 @@ func (s *Service) recordAgentForbidden(ctx context.Context, orgID uuid.UUID, p P
 			"error al registrar evento de auditoría de acción prohibida",
 			slog.String("organization_id", orgID.String()),
 			slog.String("actor_type", actorType),
+			slog.String("action", action),
 			slog.String("error", err.Error()),
 		)
 	}

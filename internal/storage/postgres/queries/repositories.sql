@@ -10,6 +10,11 @@ SELECT id, organization_id, slug, name, description, default_branch, created_by,
 FROM repositories
 WHERE organization_id = $1 AND id = $2;
 
+-- name: GetRepositoryByOrgAndSlug :one
+SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
+FROM repositories
+WHERE organization_id = $1 AND slug = $2;
+
 -- name: ListActiveRepositoriesByOrg :many
 SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
 FROM repositories
@@ -60,6 +65,36 @@ WHERE organization_id = sqlc.arg(organization_id)
   AND head_commit_hash = sqlc.arg(expected_parent_hash)
 RETURNING organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at;
 
+-- name: BootstrapProtectedMainHeadCAS :one
+-- Exclusiva para el bootstrap inicial en internal/seed sobre main apuntando al commit génesis C0.
+UPDATE branches
+SET head_commit_hash = sqlc.arg(new_head_commit_hash),
+    updated_at = sqlc.arg(updated_at)
+WHERE organization_id = sqlc.arg(organization_id)
+  AND repo_id = sqlc.arg(repo_id)
+  AND name = 'main'
+  AND is_protected = true
+  AND head_commit_hash = sqlc.arg(expected_genesis_hash)
+RETURNING organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at;
+
 -- name: DeleteUnprotectedBranch :execrows
 DELETE FROM branches
 WHERE organization_id = $1 AND repo_id = $2 AND name = $3 AND is_protected = false;
+
+-- name: LockRepositoryForUpdate :one
+SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
+FROM repositories
+WHERE organization_id = $1 AND id = $2
+FOR UPDATE;
+
+-- name: UpdateProtectedBranchHeadCAS :one
+-- Exclusiva para pr.Service.Merge sobre la rama protegida main.
+UPDATE branches
+SET head_commit_hash = sqlc.arg(new_head_commit_hash),
+    updated_at = sqlc.arg(updated_at)
+WHERE organization_id = sqlc.arg(organization_id)
+  AND repo_id = sqlc.arg(repo_id)
+  AND name = 'main'
+  AND is_protected = true
+  AND head_commit_hash = sqlc.arg(expected_target_hash)
+RETURNING organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at;

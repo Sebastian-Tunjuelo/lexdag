@@ -30,7 +30,8 @@ SELECT
     signer_type,
     user_key_id,
     server_key_id,
-    signature_hex
+    signature_hex,
+    is_pure_sync
 FROM commits
 WHERE organization_id = $1 AND repo_id = $2 AND commit_hash = $3
 `
@@ -62,6 +63,7 @@ func (q *Queries) GetCommit(ctx context.Context, arg GetCommitParams) (Commit, e
 		&i.UserKeyID,
 		&i.ServerKeyID,
 		&i.SignatureHex,
+		&i.IsPureSync,
 	)
 	return i, err
 }
@@ -132,10 +134,11 @@ INSERT INTO commits (
     signer_type,
     user_key_id,
     server_key_id,
-    signature_hex
+    signature_hex,
+    is_pure_sync
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
 )
 RETURNING
     organization_id,
@@ -154,7 +157,8 @@ RETURNING
     signer_type,
     user_key_id,
     server_key_id,
-    signature_hex
+    signature_hex,
+    is_pure_sync
 `
 
 type InsertCommitParams struct {
@@ -175,6 +179,7 @@ type InsertCommitParams struct {
 	UserKeyID           *string
 	ServerKeyID         *string
 	SignatureHex        string
+	IsPureSync          bool
 }
 
 func (q *Queries) InsertCommit(ctx context.Context, arg InsertCommitParams) (Commit, error) {
@@ -196,6 +201,7 @@ func (q *Queries) InsertCommit(ctx context.Context, arg InsertCommitParams) (Com
 		arg.UserKeyID,
 		arg.ServerKeyID,
 		arg.SignatureHex,
+		arg.IsPureSync,
 	)
 	var i Commit
 	err := row.Scan(
@@ -216,6 +222,7 @@ func (q *Queries) InsertCommit(ctx context.Context, arg InsertCommitParams) (Com
 		&i.UserKeyID,
 		&i.ServerKeyID,
 		&i.SignatureHex,
+		&i.IsPureSync,
 	)
 	return i, err
 }
@@ -414,6 +421,53 @@ func (q *Queries) ListCommitDocumentsMeta(ctx context.Context, arg ListCommitDoc
 	return items, nil
 }
 
+const listCommitGraphByRepo = `-- name: ListCommitGraphByRepo :many
+SELECT
+    commit_hash,
+    parent_hashes,
+    author_id,
+    is_pure_sync
+FROM commits
+WHERE organization_id = $1 AND repo_id = $2
+`
+
+type ListCommitGraphByRepoParams struct {
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+}
+
+type ListCommitGraphByRepoRow struct {
+	CommitHash   string
+	ParentHashes []string
+	AuthorID     uuid.UUID
+	IsPureSync   bool
+}
+
+func (q *Queries) ListCommitGraphByRepo(ctx context.Context, arg ListCommitGraphByRepoParams) ([]ListCommitGraphByRepoRow, error) {
+	rows, err := q.db.Query(ctx, listCommitGraphByRepo, arg.OrganizationID, arg.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCommitGraphByRepoRow{}
+	for rows.Next() {
+		var i ListCommitGraphByRepoRow
+		if err := rows.Scan(
+			&i.CommitHash,
+			&i.ParentHashes,
+			&i.AuthorID,
+			&i.IsPureSync,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCommitsByRepo = `-- name: ListCommitsByRepo :many
 SELECT
     organization_id,
@@ -432,7 +486,8 @@ SELECT
     signer_type,
     user_key_id,
     server_key_id,
-    signature_hex
+    signature_hex,
+    is_pure_sync
 FROM commits
 WHERE organization_id = $1 AND repo_id = $2
 ORDER BY server_received_at DESC, commit_hash ASC
@@ -472,6 +527,7 @@ func (q *Queries) ListCommitsByRepo(ctx context.Context, arg ListCommitsByRepoPa
 			&i.UserKeyID,
 			&i.ServerKeyID,
 			&i.SignatureHex,
+			&i.IsPureSync,
 		); err != nil {
 			return nil, err
 		}

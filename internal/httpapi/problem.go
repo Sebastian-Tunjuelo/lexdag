@@ -10,20 +10,41 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/clause"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/governance"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/repo"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
 	"github.com/danielgtaylor/huma/v2"
 )
 
+// TreeConflictDetail representa un conflicto individual en la extensión RFC 9457 conflicts[].
+type TreeConflictDetail struct {
+	DocKey string `json:"doc_key" doc:"Documento afectado (vacío si es .lexdag/rules.yaml)."`
+	Kind   string `json:"kind" doc:"Tipo de conflicto 3-way merge."`
+	Target string `json:"target" doc:"Clave objetivo en conflicto."`
+	Base   string `json:"base" doc:"Valor en ancestro común LCA."`
+	Ours   string `json:"ours" doc:"Valor en nuestra rama."`
+	Theirs string `json:"theirs" doc:"Valor en rama remota (main)."`
+}
+
+// GateFailureDetail representa un bloqueo individual en la extensión RFC 9457 failed_gates[].
+type GateFailureDetail struct {
+	Gate   string `json:"gate" doc:"Compuerta que bloqueó la fusión."`
+	Code   string `json:"code" doc:"Código estable del motivo de bloqueo."`
+	Detail string `json:"detail" doc:"Descripción en español del bloqueo."`
+}
+
 // ProblemDetails implementa el modelo RFC 9457 (application/problem+json) con campo estable code.
 type ProblemDetails struct {
-	Type     string              `json:"type" format:"uri" default:"about:blank" doc:"URI de referencia al tipo de error."`
-	Title    string              `json:"title" doc:"Resumen breve del problema HTTP."`
-	Status   int                 `json:"status" doc:"Código de estado HTTP."`
-	Detail   string              `json:"detail" doc:"Explicación en español específica de esta ocurrencia."`
-	Instance string              `json:"instance,omitempty" doc:"Identificador de la instancia del error."`
-	Code     string              `json:"code" doc:"Código estable UPPER_SNAKE_CASE según docs/ARQUITECTURA.md §7."`
-	Errors   []*huma.ErrorDetail `json:"errors" doc:"Lista opcional de detalles individuales."`
+	Type        string               `json:"type" format:"uri" default:"about:blank" doc:"URI de referencia al tipo de error."`
+	Title       string               `json:"title" doc:"Resumen breve del problema HTTP."`
+	Status      int                  `json:"status" doc:"Código de estado HTTP."`
+	Detail      string               `json:"detail" doc:"Explicación en español específica de esta ocurrencia."`
+	Instance    string               `json:"instance,omitempty" doc:"Identificador de la instancia del error."`
+	Code        string               `json:"code" doc:"Código estable UPPER_SNAKE_CASE según docs/ARQUITECTURA.md §7."`
+	Errors      []*huma.ErrorDetail  `json:"errors" doc:"Lista opcional de detalles individuales."`
+	Conflicts   []TreeConflictDetail `json:"conflicts,omitempty" doc:"Conflictos 3-way merge (solo en 409 MERGE_CONFLICT)."`
+	FailedGates []GateFailureDetail  `json:"failed_gates,omitempty" doc:"Compuertas bloqueadas (solo en 422 MERGE_GATE_BLOCKED)."`
 }
 
 // Error implementa la interfaz error.
@@ -131,6 +152,38 @@ func MapError(err error) *ProblemDetails {
 	var maxBytesErr *http.MaxBytesError
 	if errors.As(err, &maxBytesErr) {
 		return NewProblem(http.StatusRequestEntityTooLarge, "INVALID_REQUEST", "el cuerpo de la petición excede el tamaño máximo permitido")
+	}
+	var prErr *pr.Error
+	if errors.As(err, &prErr) {
+		pd := NewProblem(prErr.Status, prErr.Code, prErr.Message)
+		if len(prErr.Conflicts) > 0 {
+			pd.Conflicts = make([]TreeConflictDetail, 0, len(prErr.Conflicts))
+			for _, c := range prErr.Conflicts {
+				pd.Conflicts = append(pd.Conflicts, TreeConflictDetail{
+					DocKey: c.DocKey,
+					Kind:   string(c.Kind),
+					Target: c.Target,
+					Base:   c.Base,
+					Ours:   c.Ours,
+					Theirs: c.Theirs,
+				})
+			}
+		}
+		if len(prErr.FailedGates) > 0 {
+			pd.FailedGates = make([]GateFailureDetail, 0, len(prErr.FailedGates))
+			for _, fg := range prErr.FailedGates {
+				pd.FailedGates = append(pd.FailedGates, GateFailureDetail{
+					Gate:   fg.Gate,
+					Code:   fg.Code,
+					Detail: fg.Detail,
+				})
+			}
+		}
+		return pd
+	}
+	var evErr *evidence.Error
+	if errors.As(err, &evErr) {
+		return NewProblem(evErr.Status, evErr.Code, evErr.Message)
 	}
 	var repoErr *repo.Error
 	if errors.As(err, &repoErr) {

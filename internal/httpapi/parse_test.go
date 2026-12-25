@@ -167,7 +167,7 @@ func TestRF7_ParseAndFormatEndpoints(t *testing.T) {
 			IPRateLimiter:    NewRateLimiter(1000, 1000, nil),
 			PrincipalLimiter: NewRateLimiter(1000, 1000, nil),
 			ParseRateLimiter: NewRateLimiter(1, 2, nil),
-		}, f.authSvc, f.repoSvc)
+		}, f.authSvc, f.repoSvc, nil, nil)
 		if err != nil {
 			t.Fatalf("NewServer tight: %v", err)
 		}

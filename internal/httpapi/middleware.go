@@ -421,3 +421,44 @@ func HumaRequireOrgScope(authSvc *auth.Service, required governance.Scope, opts 
 		next(huma.WithValue(ctx, ctxKeyOrgContext{}, orgCtx))
 	}
 }
+
+// HumaRequireAnyOrgScope valida pertenencia en {orgId} y permite el paso si el principal
+// posee al menos uno de los scopes efectivos indicados.
+func HumaRequireAnyOrgScope(authSvc *auth.Service, scopes ...governance.Scope) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		_, w := humachi.Unwrap(ctx)
+		p, ok := PrincipalFromContext(ctx.Context())
+		if !ok {
+			WriteProblem(w, MapError(auth.ErrUnauthorized))
+			return
+		}
+		orgIDStr := ctx.Param("orgId")
+		orgID, err := uuid.Parse(orgIDStr)
+		if err != nil {
+			WriteProblem(w, MapError(auth.ErrNotFound))
+			return
+		}
+		orgCtx, err := authSvc.ResolveOrgAccess(ctx.Context(), p, orgID, "", false)
+		if err != nil {
+			WriteProblem(w, MapError(err))
+			return
+		}
+		allowed := len(scopes) == 0
+		for _, want := range scopes {
+			for _, eff := range orgCtx.EffectiveScopes {
+				if eff == want {
+					allowed = true
+					break
+				}
+			}
+			if allowed {
+				break
+			}
+		}
+		if !allowed {
+			WriteProblem(w, NewProblem(http.StatusForbidden, "FORBIDDEN", "permisos insuficientes para ejecutar esta operación"))
+			return
+		}
+		next(huma.WithValue(ctx, ctxKeyOrgContext{}, orgCtx))
+	}
+}

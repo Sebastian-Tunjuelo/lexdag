@@ -1,0 +1,29 @@
+version: 1
+rules:
+  - id: uptime-sla-coincide-csa
+    left:
+      doc_key: sla-cloud
+      term: uptime_sla_pct
+    op: "="
+    right:
+      doc_key: csa-cloud
+      term: uptime_sla_pct
+    message: La disponibilidad comprometida en el SLA debe coincidir con el CSA.
+  - id: aviso-sla-menor-o-igual-csa
+    left:
+      doc_key: sla-cloud
+      term: notice_period
+    op: "<="
+    right:
+      doc_key: csa-cloud
+      term: notice_period
+    message: El plazo de aviso del SLA no puede superar al del CSA.
+  - id: retencion-dpa-menor-o-igual-csa
+    left:
+      doc_key: dpa-cloud
+      term: data_retention
+    op: "<="
+    right:
+      doc_key: csa-cloud
+      term: data_retention
+    message: El plazo de retención del DPA no puede exceder el comprometido en el CSA.

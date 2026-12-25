@@ -14,4 +14,5 @@
 | [`SPEC-06`](./SPEC-06-postgres-migraciones-rls-y-sqlc.md) | PostgreSQL, Migraciones `goose`, RLS (`memberships`) y `sqlc` | **Implementada** | `v0.2` — Etapa 6 | `ENG-060`, `ENG-061`, `ENG-062`, `ENG-063` |
 | [`SPEC-07`](./SPEC-07-auth-sesiones-pats-rbac-csrf-y-huma.md) | Autenticación (Sesiones Opacas), PATs, RBAC, CSRF y Huma v2 | **Implementada** | `v0.2` — Etapa 7 | `ENG-070`, `ENG-071`, `ENG-072`, `ENG-073` |
 | [`SPEC-08`](./SPEC-08-api-repos-ramas-commits-firmados-y-parse.md) | API de Repositorios, Ramas, Confirmaciones Firmadas, Claves Ed25519 y `/parse` `/format` | **Implementada** | `v0.2` — Etapa 8 | `ENG-080`, `ENG-081`, `ENG-082`, `ENG-083` |
-| [`SPEC-09`](./SPEC-09-evidencias-s3-minio-y-dataset-seed.md) | Evidencias Trazables en S3/MinIO y Dataset Demostrativo (`just seed`) | **Aprobada** | `v0.2` — Etapa 9 | `ENG-090`, `ENG-091`, `ENG-092`, `ENG-093` |
+| [`SPEC-09`](./SPEC-09-evidencias-s3-minio-y-dataset-seed.md) | Evidencias Trazables en S3/MinIO y Dataset Demostrativo (`just seed`) | **Implementada** | `v0.2` — Etapa 9 | `ENG-090`, `ENG-091`, `ENG-092`, `ENG-093` |
+| [`SPEC-10`](./SPEC-10-prs-conflictos-sync-y-merge-gates.md) | Propuestas de Cambio (PRs), Sincronización con Conflictos y 4 Compuertas de Fusión (Merge Gates) con CAS | **Implementada** | `v0.2` — Etapa 10 | `ENG-100`, `ENG-101`, `ENG-102`, `ENG-103` |

@@ -4,6 +4,11 @@ migrations_dir := "internal/storage/postgres/migrations"
 migrator_dsn := env_var_or_default("LEXDAG_MIGRATOR_DSN", "postgres://lexdag_migrator:lexdag_dev_migrator_password@localhost:5432/lexdag?sslmode=disable")
 app_dsn := env_var_or_default("LEXDAG_APP_DSN", "postgres://lexdag_app:lexdag_dev_app_password@localhost:5432/lexdag?sslmode=disable")
 superuser_dsn := env_var_or_default("LEXDAG_SUPERUSER_DSN", "postgres://postgres:lexdag_dev_postgres_password@localhost:5432/lexdag?sslmode=disable")
+s3_endpoint := env_var_or_default("LEXDAG_S3_ENDPOINT", "http://localhost:9000")
+s3_region := env_var_or_default("LEXDAG_S3_REGION", "us-east-1")
+s3_bucket := env_var_or_default("LEXDAG_S3_BUCKET", "lexdag-evidence-test")
+s3_access_key := env_var_or_default("LEXDAG_S3_ACCESS_KEY_ID", "lexdag_dev_minio")
+s3_secret_key := env_var_or_default("LEXDAG_S3_SECRET_ACCESS_KEY", "lexdag_dev_minio_password")
 
 # Lista las recetas disponibles
 default:
@@ -33,6 +38,23 @@ vuln:
 db-up:
     docker compose up -d --wait postgres
 
+# Levanta MinIO local compatible con S3 y espera a que esté saludable
+minio-up:
+    docker compose up -d --wait minio
+
+# Levanta PostgreSQL 17 y MinIO locales
+infra-up:
+    docker compose up -d --wait postgres minio
+
+# Siembra de forma idempotente el dataset demostrativo CC BY 4.0 (solo desarrollo local)
+[windows]
+seed:
+    $env:LEXDAG_ALLOW_DEMO_SEED = "true"; $env:LEXDAG_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_S3_REGION = "{{s3_region}}"; $env:LEXDAG_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go run ./cmd/lexdagd seed
+
+[unix]
+seed:
+    LEXDAG_ALLOW_DEMO_SEED=true LEXDAG_APP_DSN="{{app_dsn}}" LEXDAG_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_S3_REGION="{{s3_region}}" LEXDAG_S3_BUCKET="{{s3_bucket}}" LEXDAG_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go run ./cmd/lexdagd seed
+
 # Detiene y elimina el entorno PostgreSQL 17 local junto con su volumen de datos
 db-down:
     docker compose down -v
@@ -57,14 +79,14 @@ sqlc-gen:
 sqlc-vet:
     go tool -modfile tools.mod sqlc vet
 
-# Ejecuta pruebas de integración contra PostgreSQL 17 real (exige BD viva)
+# Ejecuta pruebas de integración contra PostgreSQL 17 y MinIO reales
 [windows]
 test-integration:
-    $env:LEXDAG_REQUIRE_DB_TESTS = "1"; $env:LEXDAG_TEST_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_TEST_MIGRATOR_DSN = "{{migrator_dsn}}"; $env:LEXDAG_TEST_SUPERUSER_DSN = "{{superuser_dsn}}"; go test -p 1 -race -v ./internal/storage/postgres/... ./internal/auth/... ./internal/repo/... ./internal/httpapi/... ./cmd/lexdagd/...
+    $env:LEXDAG_REQUIRE_DB_TESTS = "1"; $env:LEXDAG_REQUIRE_S3_TESTS = "1"; $env:LEXDAG_TEST_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_TEST_MIGRATOR_DSN = "{{migrator_dsn}}"; $env:LEXDAG_TEST_SUPERUSER_DSN = "{{superuser_dsn}}"; $env:LEXDAG_TEST_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_TEST_S3_REGION = "{{s3_region}}"; $env:LEXDAG_TEST_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_TEST_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_TEST_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/seed/... ./cmd/lexdagd/...
 
 [unix]
 test-integration:
-    LEXDAG_REQUIRE_DB_TESTS=1 LEXDAG_TEST_APP_DSN="{{app_dsn}}" LEXDAG_TEST_MIGRATOR_DSN="{{migrator_dsn}}" LEXDAG_TEST_SUPERUSER_DSN="{{superuser_dsn}}" go test -p 1 -race -v ./internal/storage/postgres/... ./internal/auth/... ./internal/repo/... ./internal/httpapi/... ./cmd/lexdagd/...
+    LEXDAG_REQUIRE_DB_TESTS=1 LEXDAG_REQUIRE_S3_TESTS=1 LEXDAG_TEST_APP_DSN="{{app_dsn}}" LEXDAG_TEST_MIGRATOR_DSN="{{migrator_dsn}}" LEXDAG_TEST_SUPERUSER_DSN="{{superuser_dsn}}" LEXDAG_TEST_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_TEST_S3_REGION="{{s3_region}}" LEXDAG_TEST_S3_BUCKET="{{s3_bucket}}" LEXDAG_TEST_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_TEST_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/seed/... ./cmd/lexdagd/...
 
 # Ejecuta el pipeline local completo equivalente a CI
 ci: check-spec check-guardrails sqlc-vet lint test vuln

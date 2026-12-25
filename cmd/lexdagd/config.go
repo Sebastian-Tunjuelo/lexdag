@@ -7,11 +7,14 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/blobs"
 )
 
 const (
@@ -21,6 +24,7 @@ const (
 	maxSessionTTL               = 720 * time.Hour
 	defaultArgon2MaxConcurrent  = 2
 	maxAllowedArgon2Concurrency = 8
+	defaultS3Region             = "us-east-1"
 )
 
 // Config contiene la configuración validada al arranque de lexdagd.
@@ -36,9 +40,11 @@ type Config struct {
 	TrustProxyHeaders   bool
 	Argon2MaxConcurrent int
 	EnableDocs          bool
+	S3                  blobs.S3Config
+	MaxEvidenceBytes    int64
 }
 
-// LoadConfig lee y valida de forma fail-fast las 11 variables de entorno de SPEC-07 §5.4.
+// LoadConfig lee y valida de forma fail-fast las variables de entorno de SPEC-07 y SPEC-09 §5.4.
 func LoadConfig(getenv func(string) string) (Config, error) {
 	if getenv == nil {
 		return Config{}, errors.New("lexdagd: función getenv nula")
@@ -114,6 +120,21 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		argon2Conc = n
 	}
 
+	s3Cfg, err := loadS3Config(getenv)
+	if err != nil {
+		return Config{}, err
+	}
+
+	maxEvidenceBytes := evidence.DefaultMaxEvidenceBytes
+	if rawMax := strings.TrimSpace(getenv("LEXDAG_MAX_EVIDENCE_BYTES")); rawMax != "" {
+		n, err := strconv.ParseInt(rawMax, 10, 64)
+		if err != nil || n < evidence.MinAllowedEvidenceBytes || n > evidence.MaxAllowedEvidenceBytes {
+			return Config{}, fmt.Errorf("lexdagd: LEXDAG_MAX_EVIDENCE_BYTES (%q) debe ser un entero entre %d y %d",
+				rawMax, evidence.MinAllowedEvidenceBytes, evidence.MaxAllowedEvidenceBytes)
+		}
+		maxEvidenceBytes = n
+	}
+
 	return Config{
 		ListenAddr:          listenAddr,
 		AppDSN:              appDSN,
@@ -126,6 +147,55 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		TrustProxyHeaders:   trustProxy,
 		Argon2MaxConcurrent: argon2Conc,
 		EnableDocs:          enableDocs,
+		S3:                  s3Cfg,
+		MaxEvidenceBytes:    maxEvidenceBytes,
+	}, nil
+}
+
+func loadS3Config(getenv func(string) string) (blobs.S3Config, error) {
+	endpoint := strings.TrimSpace(getenv("LEXDAG_S3_ENDPOINT"))
+	if endpoint == "" {
+		return blobs.S3Config{}, errors.New("lexdagd: LEXDAG_S3_ENDPOINT es obligatoria")
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return blobs.S3Config{}, errors.New("lexdagd: LEXDAG_S3_ENDPOINT debe ser una URL http(s) válida con host")
+	}
+
+	bucket := strings.TrimSpace(getenv("LEXDAG_S3_BUCKET"))
+	if bucket == "" {
+		return blobs.S3Config{}, errors.New("lexdagd: LEXDAG_S3_BUCKET es obligatoria")
+	}
+	accessKey := strings.TrimSpace(getenv("LEXDAG_S3_ACCESS_KEY_ID"))
+	if accessKey == "" {
+		return blobs.S3Config{}, errors.New("lexdagd: LEXDAG_S3_ACCESS_KEY_ID es obligatoria")
+	}
+	secretKey := strings.TrimSpace(getenv("LEXDAG_S3_SECRET_ACCESS_KEY"))
+	if secretKey == "" {
+		return blobs.S3Config{}, errors.New("lexdagd: LEXDAG_S3_SECRET_ACCESS_KEY es obligatoria")
+	}
+
+	region := strings.TrimSpace(getenv("LEXDAG_S3_REGION"))
+	if region == "" {
+		region = defaultS3Region
+	}
+	usePathStyle, err := parseBoolDefault(getenv("LEXDAG_S3_USE_PATH_STYLE"), true, "LEXDAG_S3_USE_PATH_STYLE")
+	if err != nil {
+		return blobs.S3Config{}, err
+	}
+	autoCreateBucket, err := parseBoolDefault(getenv("LEXDAG_S3_AUTO_CREATE_BUCKET"), false, "LEXDAG_S3_AUTO_CREATE_BUCKET")
+	if err != nil {
+		return blobs.S3Config{}, err
+	}
+
+	return blobs.S3Config{
+		Endpoint:         endpoint,
+		Region:           region,
+		Bucket:           bucket,
+		AccessKeyID:      accessKey,
+		SecretAccessKey:  secretKey,
+		UsePathStyle:     usePathStyle,
+		AutoCreateBucket: autoCreateBucket,
 	}, nil
 }
 

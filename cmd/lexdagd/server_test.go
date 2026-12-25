@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/blobs"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
 )
 
@@ -50,9 +52,13 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 
 	t.Run("RF-7: LoadConfig falla cerrado si faltan variables obligatorias", func(t *testing.T) {
 		base := map[string]string{
-			"LEXDAG_APP_DSN":         "postgres://lexdag_app:pass@localhost:5432/lexdag?sslmode=disable",
-			"LEXDAG_SIGNING_KEY":     hexSeed,
-			"LEXDAG_ALLOWED_ORIGINS": "http://localhost:5173",
+			"LEXDAG_APP_DSN":             "postgres://lexdag_app:pass@localhost:5432/lexdag?sslmode=disable",
+			"LEXDAG_SIGNING_KEY":         hexSeed,
+			"LEXDAG_ALLOWED_ORIGINS":     "http://localhost:5173",
+			"LEXDAG_S3_ENDPOINT":         "http://localhost:9000",
+			"LEXDAG_S3_BUCKET":           "lexdag-evidence-test",
+			"LEXDAG_S3_ACCESS_KEY_ID":    "minio_test_key",
+			"LEXDAG_S3_SECRET_ACCESS_KEY": "minio_test_secret_no_filtrar",
 		}
 		getenv := func(m map[string]string) func(string) string {
 			return func(k string) string { return m[k] }
@@ -65,8 +71,19 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 		if cfg.ListenAddr != ":8080" || !cfg.CookieSecure || !cfg.EnableDocs || cfg.Argon2MaxConcurrent != 2 {
 			t.Fatalf("defaults inesperados: %+v", cfg)
 		}
+		if cfg.MaxEvidenceBytes != evidence.DefaultMaxEvidenceBytes || cfg.S3.Region != "us-east-1" || !cfg.S3.UsePathStyle || cfg.S3.AutoCreateBucket {
+			t.Fatalf("defaults S3 inesperados: max=%d s3=%+v", cfg.MaxEvidenceBytes, cfg.S3)
+		}
 
-		for _, required := range []string{"LEXDAG_APP_DSN", "LEXDAG_SIGNING_KEY", "LEXDAG_ALLOWED_ORIGINS"} {
+		for _, required := range []string{
+			"LEXDAG_APP_DSN",
+			"LEXDAG_SIGNING_KEY",
+			"LEXDAG_ALLOWED_ORIGINS",
+			"LEXDAG_S3_ENDPOINT",
+			"LEXDAG_S3_BUCKET",
+			"LEXDAG_S3_ACCESS_KEY_ID",
+			"LEXDAG_S3_SECRET_ACCESS_KEY",
+		} {
 			m := make(map[string]string, len(base))
 			for k, v := range base {
 				if k != required {
@@ -76,6 +93,15 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 			if _, err := LoadConfig(getenv(m)); err == nil {
 				t.Fatalf("LoadConfig debía fallar si falta %s", required)
 			}
+		}
+
+		badMax := make(map[string]string, len(base))
+		for k, v := range base {
+			badMax[k] = v
+		}
+		badMax["LEXDAG_MAX_EVIDENCE_BYTES"] = "512"
+		if _, err := LoadConfig(getenv(badMax)); err == nil {
+			t.Fatal("LoadConfig debía rechazar LEXDAG_MAX_EVIDENCE_BYTES < 1 KiB")
 		}
 	})
 }
@@ -131,6 +157,16 @@ func TestRF7_ServerStartupShutdownAndEnsureServerKey(t *testing.T) {
 				SessionTTL:          24 * time.Hour,
 				Argon2MaxConcurrent: 2,
 				EnableDocs:          true,
+				S3: blobs.S3Config{
+					Endpoint:         "http://127.0.0.1:9000",
+					Region:           "us-east-1",
+					Bucket:           "lexdag-unit-unused",
+					AccessKeyID:      "unused_key",
+					SecretAccessKey:  "unused_secret",
+					UsePathStyle:     true,
+					AutoCreateBucket: false,
+				},
+				MaxEvidenceBytes: evidence.DefaultMaxEvidenceBytes,
 			}, logger, func(addr string) {
 				readyCh <- addr
 			})

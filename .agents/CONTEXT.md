@@ -1,6 +1,6 @@
 # `lexdag` — Contexto raíz del proyecto
 
-> **Estado del proyecto al 2026-12-25.** **Hito `v0.1` completado (`SPEC-01..SPEC-05`) y `SPEC-06..SPEC-08` (`v0.2` — Etapas 6, 7 y 8) `Implementada`.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`. `ADR-0001` y `ADR-0002` en `Accepted`; `ADR-0003` y `ADR-0004` siguen en `Proposed` hasta `SPEC-12`. Siguiente paso: implementar `SPEC-09` (`Aprobada`, `ENG-090..ENG-093`).
+> **Estado del proyecto al 2026-12-25.** **Hito `v0.1` completado (`SPEC-01..SPEC-05`) y `SPEC-06..SPEC-10` (`v0.2` — Etapas 6, 7, 8, 9 y 10) `Implementada`.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`. `ADR-0001` y `ADR-0002` en `Accepted`; `ADR-0003` y `ADR-0004` siguen en `Proposed` hasta `SPEC-12`. Siguiente paso: redactar y aprobar `SPEC-11` (CLI remoto).
 >
 > **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-17`), pendientes (`P-3`) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
 >

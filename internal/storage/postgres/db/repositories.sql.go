@@ -12,6 +12,49 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bootstrapProtectedMainHeadCAS = `-- name: BootstrapProtectedMainHeadCAS :one
+UPDATE branches
+SET head_commit_hash = $1,
+    updated_at = $2
+WHERE organization_id = $3
+  AND repo_id = $4
+  AND name = 'main'
+  AND is_protected = true
+  AND head_commit_hash = $5
+RETURNING organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at
+`
+
+type BootstrapProtectedMainHeadCASParams struct {
+	NewHeadCommitHash   string
+	UpdatedAt           pgtype.Timestamptz
+	OrganizationID      uuid.UUID
+	RepoID              uuid.UUID
+	ExpectedGenesisHash string
+}
+
+// Exclusiva para el bootstrap inicial en internal/seed sobre main apuntando al commit génesis C0.
+func (q *Queries) BootstrapProtectedMainHeadCAS(ctx context.Context, arg BootstrapProtectedMainHeadCASParams) (Branch, error) {
+	row := q.db.QueryRow(ctx, bootstrapProtectedMainHeadCAS,
+		arg.NewHeadCommitHash,
+		arg.UpdatedAt,
+		arg.OrganizationID,
+		arg.RepoID,
+		arg.ExpectedGenesisHash,
+	)
+	var i Branch
+	err := row.Scan(
+		&i.OrganizationID,
+		&i.RepoID,
+		&i.Name,
+		&i.HeadCommitHash,
+		&i.IsProtected,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createBranch = `-- name: CreateBranch :one
 INSERT INTO branches (
     organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at
@@ -174,6 +217,35 @@ func (q *Queries) GetRepositoryByOrgAndID(ctx context.Context, arg GetRepository
 	return i, err
 }
 
+const getRepositoryByOrgAndSlug = `-- name: GetRepositoryByOrgAndSlug :one
+SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
+FROM repositories
+WHERE organization_id = $1 AND slug = $2
+`
+
+type GetRepositoryByOrgAndSlugParams struct {
+	OrganizationID uuid.UUID
+	Slug           string
+}
+
+func (q *Queries) GetRepositoryByOrgAndSlug(ctx context.Context, arg GetRepositoryByOrgAndSlugParams) (Repository, error) {
+	row := q.db.QueryRow(ctx, getRepositoryByOrgAndSlug, arg.OrganizationID, arg.Slug)
+	var i Repository
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.DefaultBranch,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+	)
+	return i, err
+}
+
 const listActiveRepositoriesByOrg = `-- name: ListActiveRepositoriesByOrg :many
 SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
 FROM repositories
@@ -291,6 +363,36 @@ func (q *Queries) ListBranchesByRepo(ctx context.Context, arg ListBranchesByRepo
 	return items, nil
 }
 
+const lockRepositoryForUpdate = `-- name: LockRepositoryForUpdate :one
+SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
+FROM repositories
+WHERE organization_id = $1 AND id = $2
+FOR UPDATE
+`
+
+type LockRepositoryForUpdateParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) LockRepositoryForUpdate(ctx context.Context, arg LockRepositoryForUpdateParams) (Repository, error) {
+	row := q.db.QueryRow(ctx, lockRepositoryForUpdate, arg.OrganizationID, arg.ID)
+	var i Repository
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.DefaultBranch,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ArchivedAt,
+	)
+	return i, err
+}
+
 const updateBranchHeadCAS = `-- name: UpdateBranchHeadCAS :one
 UPDATE branches
 SET head_commit_hash = $1,
@@ -320,6 +422,49 @@ func (q *Queries) UpdateBranchHeadCAS(ctx context.Context, arg UpdateBranchHeadC
 		arg.RepoID,
 		arg.Name,
 		arg.ExpectedParentHash,
+	)
+	var i Branch
+	err := row.Scan(
+		&i.OrganizationID,
+		&i.RepoID,
+		&i.Name,
+		&i.HeadCommitHash,
+		&i.IsProtected,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateProtectedBranchHeadCAS = `-- name: UpdateProtectedBranchHeadCAS :one
+UPDATE branches
+SET head_commit_hash = $1,
+    updated_at = $2
+WHERE organization_id = $3
+  AND repo_id = $4
+  AND name = 'main'
+  AND is_protected = true
+  AND head_commit_hash = $5
+RETURNING organization_id, repo_id, name, head_commit_hash, is_protected, created_by, created_at, updated_at
+`
+
+type UpdateProtectedBranchHeadCASParams struct {
+	NewHeadCommitHash  string
+	UpdatedAt          pgtype.Timestamptz
+	OrganizationID     uuid.UUID
+	RepoID             uuid.UUID
+	ExpectedTargetHash string
+}
+
+// Exclusiva para pr.Service.Merge sobre la rama protegida main.
+func (q *Queries) UpdateProtectedBranchHeadCAS(ctx context.Context, arg UpdateProtectedBranchHeadCASParams) (Branch, error) {
+	row := q.db.QueryRow(ctx, updateProtectedBranchHeadCAS,
+		arg.NewHeadCommitHash,
+		arg.UpdatedAt,
+		arg.OrganizationID,
+		arg.RepoID,
+		arg.ExpectedTargetHash,
 	)
 	var i Branch
 	err := row.Scan(

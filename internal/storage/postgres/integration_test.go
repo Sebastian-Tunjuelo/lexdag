@@ -160,10 +160,15 @@ func TestRF2_MigrationsAndCoreSchema(t *testing.T) {
 			"branches",
 			"commit_documents",
 			"commits",
+			"evidence_items",
 			"invitations",
 			"memberships",
 			"organizations",
 			"personal_access_tokens",
+			"pr_checks",
+			"pr_citations",
+			"pr_reviews",
+			"pull_requests",
 			"repositories",
 			"server_keys",
 			"sessions",
@@ -805,6 +810,494 @@ func TestRF1_ReposSchemaRLSAndImmutability(t *testing.T) {
 		}
 		if signerCheckCount == 0 {
 			t.Fatal("falta restricción CHECK de exclusividad entre user_key_id y server_key_id en commits")
+		}
+	})
+}
+
+func TestRF1_Spec09EvidenceSchemaRLSAndAppendOnly(t *testing.T) {
+	env := requireDBTestEnv(t)
+	ctx := context.Background()
+	root := repoRootForDBTests(t)
+	migDir := filepath.Join(root, "internal", "storage", "postgres", "migrations")
+
+	runGoose := func(args ...string) {
+		t.Helper()
+		full := append([]string{"tool", "-modfile", "tools.mod", "goose", "-dir", migDir, "postgres", env.migratorDSN}, args...)
+		cmd := exec.Command("go", full...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("goose %v falló: %v\n%s", args, err, string(out))
+		}
+	}
+
+	t.Run("RF-1: Migraciones 0006-0007 up/down/up, FORCE RLS, append-only y CHECKs excluyentes NOT NULL en evidence_items", func(t *testing.T) {
+		runGoose("up")
+		runGoose("down")
+		runGoose("down")
+		runGoose("up")
+
+		appPool, err := NewPool(ctx, PoolConfig{DSN: env.appDSN})
+		if err != nil {
+			t.Fatalf("NewPool(app): %v", err)
+		}
+		defer appPool.Close()
+
+		migPool, err := NewPool(ctx, PoolConfig{DSN: env.migratorDSN})
+		if err != nil {
+			t.Fatalf("NewPool(migrator): %v", err)
+		}
+		defer migPool.Close()
+
+		// 1. Verificar ENABLE + FORCE RLS en pg_class.
+		var enabled, forced bool
+		if err := migPool.QueryRow(ctx, `
+			SELECT relrowsecurity, relforcerowsecurity
+			FROM pg_class
+			WHERE relname = 'evidence_items' AND relnamespace = 'public'::regnamespace
+		`).Scan(&enabled, &forced); err != nil {
+			t.Fatalf("consultar pg_class evidence_items: %v", err)
+		}
+		if !enabled || !forced {
+			t.Fatalf("evidence_items debe tener ENABLE+FORCE RLS (enabled=%v forced=%v)", enabled, forced)
+		}
+
+		// 2. Preparar dos organizaciones, usuarios, repos, commit y commit_document.
+		store := NewPreTenantStore(appPool)
+		orgA, err := store.CreateOrganization(ctx, db.CreateOrganizationParams{ID: uuid.New(), Slug: "org-ev-a-" + uuid.NewString()[:8], Name: "Org EV A"})
+		if err != nil {
+			t.Fatalf("CreateOrganization orgA: %v", err)
+		}
+		orgB, err := store.CreateOrganization(ctx, db.CreateOrganizationParams{ID: uuid.New(), Slug: "org-ev-b-" + uuid.NewString()[:8], Name: "Org EV B"})
+		if err != nil {
+			t.Fatalf("CreateOrganization orgB: %v", err)
+		}
+		email := "ev-" + uuid.NewString()[:8] + "@ejemplo.test"
+		pw := "hash"
+		user, err := store.CreateUser(ctx, db.CreateUserParams{ID: uuid.New(), Email: &email, DisplayName: "Ev User", PasswordHash: &pw, IsActive: true})
+		if err != nil {
+			t.Fatalf("CreateUser: %v", err)
+		}
+		kp, err := dag.GenerateKeyPair(nil)
+		if err != nil {
+			t.Fatalf("GenerateKeyPair: %v", err)
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		if _, err := store.RegisterServerKey(ctx, kp.KeyID, kp.PublicKey, "ev-test", now); err != nil {
+			t.Fatalf("RegisterServerKey: %v", err)
+		}
+
+		repoA := uuid.New()
+		commitHash := strings.Repeat("a", 64)
+		treeHash := strings.Repeat("b", 64)
+		sigHex := strings.Repeat("c", 128)
+		sha := strings.Repeat("d", 64)
+		docKey := "csa-cloud"
+		clauseID := "servicio"
+		if err := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			if _, err := q.CreateRepository(ctx, db.CreateRepositoryParams{ID: repoA, OrganizationID: orgA.ID, Slug: "repo-ev", Name: "Repo EV", CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
+				return err
+			}
+			sk := kp.KeyID
+			if _, err := q.InsertCommit(ctx, db.InsertCommitParams{
+				OrganizationID: orgA.ID, RepoID: repoA, CommitHash: commitHash, Version: "v1",
+				RepoTreeHash: treeHash, ParentHashes: []string{}, AuthorID: user.ID,
+				AuthoredAtRfc3339: now.Format(time.RFC3339), ServerReceivedAt: pgtype.Timestamptz{Time: now, Valid: true},
+				Message: "init", SignerType: "server", ServerKeyID: &sk, SignatureHex: sigHex,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertCommitDocument(ctx, db.InsertCommitDocumentParams{
+				OrganizationID: orgA.ID, RepoID: repoA, CommitHash: commitHash, DocKey: docKey,
+				Title: "CSA", DocType: "csa", DocTreeHash: treeHash, PreambleHash: sha,
+				RawMarkdown: "---", TermsJson: "{}", ClausesJson: "[]",
+			}); err != nil {
+				return err
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("setup orgA: %v", err)
+		}
+
+		// 3. Insertar evidencia clause_ref válida y attachment válido.
+		evClauseID := uuid.New()
+		evBlobID := uuid.New()
+		blobKey := orgA.ID.String() + "/" + repoA.String() + "/" + evBlobID.String() + "/" + sha
+		origName := "reporte.pdf"
+		ct := "application/pdf"
+		var byteSize int64 = 123
+		if err := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			if _, err := q.InsertEvidenceItem(ctx, db.InsertEvidenceItemParams{
+				ID: evClauseID, OrganizationID: orgA.ID, RepoID: repoA, Kind: "clause_ref",
+				Title: "Ref CSA", RefCommitHash: &commitHash, RefDocKey: &docKey, RefClauseID: &clauseID,
+				ContentSha256: sha, CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertEvidenceItem(ctx, db.InsertEvidenceItemParams{
+				ID: evBlobID, OrganizationID: orgA.ID, RepoID: repoA, Kind: "attachment",
+				Title: "Adjunto", BlobKey: &blobKey, OriginalFilename: &origName, ContentType: &ct,
+				ByteSize: &byteSize, ContentSha256: sha, CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("inserciones válidas fallaron: %v", err)
+		}
+
+		// 4. Sin contexto app.org_id -> 0 filas (fail-closed).
+		var zeroCount int
+		if err := appPool.QueryRow(ctx, `SELECT count(*) FROM evidence_items`).Scan(&zeroCount); err != nil {
+			t.Fatalf("select sin app.org_id falló: %v", err)
+		}
+		if zeroCount != 0 {
+			t.Fatalf("esperaba 0 filas sin app.org_id, obtuve %d", zeroCount)
+		}
+
+		// 5. Cross-tenant: orgB no ve filas de orgA.
+		if err := WithTenantTx(ctx, appPool, orgB.ID, func(ctx context.Context, q *db.Queries) error {
+			items, err := q.ListEvidenceItemsByRepo(ctx, db.ListEvidenceItemsByRepoParams{OrganizationID: orgA.ID, RepoID: repoA, Limit: 10})
+			if err != nil {
+				return err
+			}
+			if len(items) != 0 {
+				return fmt.Errorf("fuga cross-tenant: orgB vio %d evidencias de orgA", len(items))
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("validación cross-tenant falló: %v", err)
+		}
+
+		// 6. Append-only: UPDATE y DELETE deben fallar para lexdag_app.
+		if err := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, _ *db.Queries) error {
+			return nil
+		}); err != nil {
+			t.Fatalf("WithTenantTx noop: %v", err)
+		}
+		tx, err := appPool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("Begin: %v", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.org_id', $1, true)`, orgA.ID.String()); err != nil {
+			t.Fatalf("set_config: %v", err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE evidence_items SET title = 'hack' WHERE id = $1`, evClauseID); err == nil {
+			t.Fatal("UPDATE sobre evidence_items debía fallar para lexdag_app")
+		}
+		_ = tx.Rollback(ctx)
+
+		tx2, err := appPool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("Begin tx2: %v", err)
+		}
+		defer func() { _ = tx2.Rollback(ctx) }()
+		if _, err := tx2.Exec(ctx, `SELECT set_config('app.org_id', $1, true)`, orgA.ID.String()); err != nil {
+			t.Fatalf("set_config tx2: %v", err)
+		}
+		if _, err := tx2.Exec(ctx, `DELETE FROM evidence_items WHERE id = $1`, evClauseID); err == nil {
+			t.Fatal("DELETE sobre evidence_items debía fallar para lexdag_app")
+		}
+		_ = tx2.Rollback(ctx)
+
+		// 7. CHECKs negativos: evasión MATCH SIMPLE, ref_clause_id inválido, content_type no permitido y prefijo blob_key.
+		checkFail := func(desc string, fn func(q *db.Queries) error) {
+			t.Helper()
+			err := WithTenantTx(ctx, appPool, orgA.ID, func(_ context.Context, q *db.Queries) error {
+				return fn(q)
+			})
+			if err == nil {
+				t.Fatalf("se esperaba rechazo CHECK para %s", desc)
+			}
+		}
+
+		badClauseID := "Clausula Invalida!"
+		checkFail("clause_ref con ref_doc_key NULL (evasión MATCH SIMPLE)", func(q *db.Queries) error {
+			_, err := q.InsertEvidenceItem(ctx, db.InsertEvidenceItemParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA, Kind: "clause_ref",
+				Title: "Bad", RefCommitHash: &commitHash, RefDocKey: nil, RefClauseID: &clauseID,
+				ContentSha256: sha, CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			})
+			return err
+		})
+		checkFail("clause_ref con ref_clause_id inválido", func(q *db.Queries) error {
+			_, err := q.InsertEvidenceItem(ctx, db.InsertEvidenceItemParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA, Kind: "clause_ref",
+				Title: "Bad ID", RefCommitHash: &commitHash, RefDocKey: &docKey, RefClauseID: &badClauseID,
+				ContentSha256: sha, CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			})
+			return err
+		})
+		badCT := "text/html"
+		badKey := orgA.ID.String() + "/" + repoA.String() + "/" + uuid.NewString() + "/" + sha
+		checkFail("attachment con content_type text/html", func(q *db.Queries) error {
+			_, err := q.InsertEvidenceItem(ctx, db.InsertEvidenceItemParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA, Kind: "attachment",
+				Title: "Bad MIME", BlobKey: &badKey, OriginalFilename: &origName, ContentType: &badCT,
+				ByteSize: &byteSize, ContentSha256: sha, CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			})
+			return err
+		})
+		wrongPrefixKey := orgB.ID.String() + "/" + repoA.String() + "/" + uuid.NewString() + "/" + sha
+		checkFail("attachment con blob_key de otra organización", func(q *db.Queries) error {
+			_, err := q.InsertEvidenceItem(ctx, db.InsertEvidenceItemParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA, Kind: "attachment",
+				Title: "Bad Prefix", BlobKey: &wrongPrefixKey, OriginalFilename: &origName, ContentType: &ct,
+				ByteSize: &byteSize, ContentSha256: sha, CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			})
+			return err
+		})
+		badURL := "http://insecure.example.test/doc.pdf"
+		checkFail("external_url con esquema http://", func(q *db.Queries) error {
+			_, err := q.InsertEvidenceItem(ctx, db.InsertEvidenceItemParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA, Kind: "external_url",
+				Title: "Bad URL", BlobKey: &badKey, OriginalFilename: &origName, ContentType: &ct,
+				ByteSize: &byteSize, SourceUrl: &badURL, ContentSha256: sha, CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			})
+			return err
+		})
+	})
+}
+
+func TestRF2_PullRequestsMigrationsRLSAndGrants(t *testing.T) {
+	env := requireDBTestEnv(t)
+	ctx := context.Background()
+	root := repoRootForDBTests(t)
+	migDir := filepath.Join(root, "internal", "storage", "postgres", "migrations")
+
+	runGoose := func(args ...string) {
+		t.Helper()
+		full := append([]string{"tool", "-modfile", "tools.mod", "goose", "-dir", migDir, "postgres", env.migratorDSN}, args...)
+		cmd := exec.Command("go", full...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("goose %v falló: %v\n%s", args, err, string(out))
+		}
+	}
+
+	t.Run("RF-2: Migraciones goose 0008-0009 up/down/up, commits.is_pure_sync CHECK, FORCE RLS en 4 tablas PR y pr_reviews append-only", func(t *testing.T) {
+		// Reversión parcial de 0009 y 0008 hasta 7 y vuelta a 9.
+		runGoose("up")
+		runGoose("down-to", "7")
+		runGoose("up")
+
+		appPool, err := NewPool(ctx, PoolConfig{DSN: env.appDSN, SimpleProtocol: true})
+		if err != nil {
+			t.Fatalf("NewPool(app): %v", err)
+		}
+		defer appPool.Close()
+
+		migPool, err := NewPool(ctx, PoolConfig{DSN: env.migratorDSN})
+		if err != nil {
+			t.Fatalf("NewPool(migrator): %v", err)
+		}
+		defer migPool.Close()
+
+		// 1. Verificar ENABLE + FORCE RLS en las 4 tablas nuevas.
+		for _, tbl := range []string{"pull_requests", "pr_citations", "pr_reviews", "pr_checks"} {
+			var relRowSec, relForceRowSec bool
+			if err := migPool.QueryRow(ctx, `
+				SELECT c.relrowsecurity, c.relforcerowsecurity
+				FROM pg_class c
+				JOIN pg_namespace n ON n.oid = c.relnamespace
+				WHERE n.nspname = 'public' AND c.relname = $1
+			`, tbl).Scan(&relRowSec, &relForceRowSec); err != nil {
+				t.Fatalf("consultar RLS de %s: %v", tbl, err)
+			}
+			if !relRowSec || !relForceRowSec {
+				t.Fatalf("%s requiere ENABLE+FORCE RLS (got enable=%v force=%v)", tbl, relRowSec, relForceRowSec)
+			}
+		}
+
+		// 2. Verificar fail-closed sin app.org_id en las 4 tablas.
+		for _, tbl := range []string{"pull_requests", "pr_citations", "pr_reviews", "pr_checks"} {
+			var count int
+			if err := appPool.QueryRow(ctx, "SELECT count(*) FROM "+tbl).Scan(&count); err != nil {
+				t.Fatalf("SELECT sin app.org_id en %s: %v", tbl, err)
+			}
+			if count != 0 {
+				t.Fatalf("se esperaba 0 filas sin app.org_id en %s, obtuve %d", tbl, count)
+			}
+		}
+
+		// 3. Preparar 2 organizaciones, usuarios, repos, commits y evidencias.
+		store := NewPreTenantStore(appPool)
+		kp, err := dag.GenerateKeyPair(nil)
+		if err != nil {
+			t.Fatalf("GenerateKeyPair: %v", err)
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		if _, err := store.RegisterServerKey(ctx, kp.KeyID, kp.PublicKey, "rf2-pr-test", now); err != nil {
+			t.Fatalf("RegisterServerKey: %v", err)
+		}
+		orgA, err := store.CreateOrganization(ctx, db.CreateOrganizationParams{
+			ID: uuid.New(), Slug: "pr-rf2-a-" + uuid.NewString()[:8], Name: "PR Org A",
+		})
+		if err != nil {
+			t.Fatalf("CreateOrganization orgA: %v", err)
+		}
+		orgB, err := store.CreateOrganization(ctx, db.CreateOrganizationParams{
+			ID: uuid.New(), Slug: "pr-rf2-b-" + uuid.NewString()[:8], Name: "PR Org B",
+		})
+		if err != nil {
+			t.Fatalf("CreateOrganization orgB: %v", err)
+		}
+		pw := "hash-placeholder"
+		email := "pr-rf2-" + uuid.NewString()[:8] + "@ejemplo.test"
+		user, err := store.CreateUser(ctx, db.CreateUserParams{
+			ID: uuid.New(), Email: &email, DisplayName: "Autor PR", PasswordHash: &pw, IsActive: true,
+		})
+		if err != nil {
+			t.Fatalf("CreateUser: %v", err)
+		}
+
+		repoA := uuid.New()
+		c0Hash := strings.Repeat("a", 64)
+		c1Hash := strings.Repeat("b", 64)
+		docHash := strings.Repeat("c", 64)
+		sigHex := strings.Repeat("0", 128)
+		docKey := "csa-cloud"
+		clauseID := "objeto"
+		skID := kp.KeyID
+		evID := uuid.New()
+		prID := uuid.New()
+		revID := uuid.New()
+
+		if err := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			if _, err := q.CreateRepository(ctx, db.CreateRepositoryParams{
+				ID: repoA, OrganizationID: orgA.ID, Slug: "repo-" + uuid.NewString()[:8],
+				Name: "Repo PR", CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			for _, h := range []string{c0Hash, c1Hash} {
+				if _, err := q.InsertCommit(ctx, db.InsertCommitParams{
+					OrganizationID: orgA.ID, RepoID: repoA, CommitHash: h, Version: "v1",
+					RepoTreeHash: docHash, ParentHashes: []string{}, AuthorID: user.ID,
+					AuthoredAtRfc3339: now.Format(time.RFC3339Nano), ServerReceivedAt: pgtype.Timestamptz{Time: now, Valid: true},
+					Message: "Commit", SignerType: "server", ServerKeyID: &skID, SignatureHex: sigHex, IsPureSync: false,
+				}); err != nil {
+					return err
+				}
+			}
+			if _, err := q.InsertCommitDocument(ctx, db.InsertCommitDocumentParams{
+				OrganizationID: orgA.ID, RepoID: repoA, CommitHash: c0Hash, DocKey: docKey,
+				Title: "CSA", DocType: "csa", DocTreeHash: docHash, RawMarkdown: "## 1. Objeto {#objeto}\n",
+				TermsJson: "{}", ClausesJson: "[]",
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertEvidenceItem(ctx, db.InsertEvidenceItemParams{
+				ID: evID, OrganizationID: orgA.ID, RepoID: repoA, Kind: "clause_ref",
+				Title: "Ev", RefCommitHash: &c0Hash, RefDocKey: &docKey, RefClauseID: &clauseID,
+				ContentSha256: docHash, CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertPullRequest(ctx, db.InsertPullRequestParams{
+				ID: prID, OrganizationID: orgA.ID, RepoID: repoA, PrNumber: 1,
+				Title: "PR 1", Description: "Desc", SourceBranch: "feat-1",
+				BaseCommitHash: c0Hash, HeadCommitHash: c1Hash, CreatedBy: user.ID,
+				CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertPRCitation(ctx, db.InsertPRCitationParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA, PrID: prID,
+				TargetKey: "doc:csa-cloud:clause:objeto", EvidenceID: evID, CreatedBy: user.ID,
+				CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			if _, err := q.InsertPRReview(ctx, db.InsertPRReviewParams{
+				ID: revID, OrganizationID: orgA.ID, RepoID: repoA, PrID: prID,
+				CommitHash: c1Hash, ReviewerID: user.ID, Decision: "approved",
+				CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			if _, err := q.UpsertPRCheck(ctx, db.UpsertPRCheckParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA, PrID: prID,
+				HeadCommitHash: c1Hash, TargetCommitHash: c0Hash, CheckType: "dangling_refs",
+				Status: "passed", CriticalCount: 0, WarningCount: 0, FindingsJson: "[]",
+				Summary: "OK", NowAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("seed orgA PR falló: %v", err)
+		}
+
+		// 4. CHECK commits.is_pure_sync: rechaza 1 padre y acepta servidor con 2 padres.
+		errBadSync := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			_, err := q.InsertCommit(ctx, db.InsertCommitParams{
+				OrganizationID: orgA.ID, RepoID: repoA, CommitHash: strings.Repeat("d", 64), Version: "v1",
+				RepoTreeHash: docHash, ParentHashes: []string{c0Hash}, AuthorID: user.ID,
+				AuthoredAtRfc3339: now.Format(time.RFC3339Nano), ServerReceivedAt: pgtype.Timestamptz{Time: now, Valid: true},
+				Message: "Sync inválido", SignerType: "server", ServerKeyID: &skID, SignatureHex: sigHex, IsPureSync: true,
+			})
+			return err
+		})
+		if errBadSync == nil {
+			t.Fatal("CHECK is_pure_sync debía rechazar commit con 1 solo padre")
+		}
+		errGoodSync := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			_, err := q.InsertCommit(ctx, db.InsertCommitParams{
+				OrganizationID: orgA.ID, RepoID: repoA, CommitHash: strings.Repeat("e", 64), Version: "v1",
+				RepoTreeHash: docHash, ParentHashes: []string{c1Hash, c0Hash}, AuthorID: user.ID,
+				AuthoredAtRfc3339: now.Format(time.RFC3339Nano), ServerReceivedAt: pgtype.Timestamptz{Time: now, Valid: true},
+				Message: "Sync válido", SignerType: "server", ServerKeyID: &skID, SignatureHex: sigHex, IsPureSync: true,
+			})
+			return err
+		})
+		if errGoodSync != nil {
+			t.Fatalf("CHECK is_pure_sync debía aceptar servidor con 2 padres: %v", errGoodSync)
+		}
+
+		// 5. CHECK pr_checks (status='passed' AND critical_count > 0) rechazado.
+		errBadCheck := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			_, err := q.UpsertPRCheck(ctx, db.UpsertPRCheckParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA, PrID: prID,
+				HeadCommitHash: c1Hash, TargetCommitHash: c0Hash, CheckType: "term_rules",
+				Status: "passed", CriticalCount: 1, WarningCount: 0, FindingsJson: "[]",
+				Summary: "Inconsistente", NowAt: pgtype.Timestamptz{Time: now, Valid: true},
+			})
+			return err
+		})
+		if errBadCheck == nil {
+			t.Fatal("CHECK pr_checks debía rechazar passed con critical_count > 0")
+		}
+
+		// 6. orgB no ve ninguna fila de orgA.
+		if err := WithTenantTx(ctx, appPool, orgB.ID, func(ctx context.Context, q *db.Queries) error {
+			prs, err := q.ListPullRequestsByRepo(ctx, db.ListPullRequestsByRepoParams{OrganizationID: orgB.ID, RepoID: repoA, Limit: 10})
+			if err != nil || len(prs) != 0 {
+				t.Fatalf("orgB vio PRs de orgA: len=%d err=%v", len(prs), err)
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("WithTenantTx orgB: %v", err)
+		}
+
+		// 7. pr_reviews append-only: UPDATE y DELETE denegados para lexdag_app.
+		for _, stmt := range []string{
+			`UPDATE pr_reviews SET decision = 'changes_requested' WHERE id = $1`,
+			`DELETE FROM pr_reviews WHERE id = $1`,
+		} {
+			tx, err := appPool.Begin(ctx)
+			if err != nil {
+				t.Fatalf("begin tx: %v", err)
+			}
+			if _, err := tx.Exec(ctx, `SELECT set_config('app.org_id', $1, true)`, orgA.ID.String()); err != nil {
+				_ = tx.Rollback(ctx)
+				t.Fatalf("set_config: %v", err)
+			}
+			if _, err := tx.Exec(ctx, stmt, revID); err == nil {
+				_ = tx.Rollback(ctx)
+				t.Fatalf("pr_reviews debía rechazar %s para lexdag_app", stmt)
+			}
+			_ = tx.Rollback(ctx)
 		}
 	})
 }

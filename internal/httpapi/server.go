@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/repo"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
@@ -12,43 +14,50 @@ import (
 )
 
 const (
-	defaultMaxBodyBytes  int64 = 1 << 20   // 1 MiB
-	defaultMaxParseBytes int64 = 512 << 10 // 512 KiB
-	defaultIPRatePerMin        = 30
-	defaultIPBurst             = 10
-	defaultPrRatePerMin        = 120
-	defaultPrBurst             = 40
-	defaultParseRateMin        = 60
-	defaultParseBurst          = 20
+	defaultMaxBodyBytes       int64 = 1 << 20   // 1 MiB
+	defaultMaxParseBytes      int64 = 512 << 10 // 512 KiB
+	defaultIPRatePerMin             = 30
+	defaultIPBurst                  = 10
+	defaultPrRatePerMin             = 120
+	defaultPrBurst                  = 40
+	defaultParseRateMin             = 60
+	defaultParseBurst               = 20
+	defaultChecksRetryRateMin       = 10
+	defaultChecksRetryBurst         = 3
 )
 
 // ServerConfig parametriza el servidor HTTP de lexdagd.
 type ServerConfig struct {
-	AllowedOrigins   []string
-	CookieSecure     bool
-	EnableDocs       bool
-	MaxBodyBytes     int64
-	MaxParseBytes    int64
-	Proxy            ProxyConfig
-	IPRateLimiter    *RateLimiter
-	PrincipalLimiter *RateLimiter
-	ParseRateLimiter *RateLimiter
+	AllowedOrigins     []string
+	CookieSecure       bool
+	EnableDocs         bool
+	MaxBodyBytes       int64
+	MaxParseBytes      int64
+	MaxEvidenceBytes   int64
+	Proxy              ProxyConfig
+	IPRateLimiter      *RateLimiter
+	PrincipalLimiter   *RateLimiter
+	ParseRateLimiter   *RateLimiter
+	ChecksRetryLimiter *RateLimiter
 }
 
 // Server agrupa el router chi/v5 y la instancia Huma v2 con OpenAPI 3.1.
 type Server struct {
-	Router           chi.Router
-	API              huma.API
-	cfg              ServerConfig
-	authSvc          *auth.Service
-	repoSvc          *repo.Service
-	ipLimiter        *RateLimiter
-	principalLimiter *RateLimiter
-	parseLimiter     *RateLimiter
+	Router             chi.Router
+	API                huma.API
+	cfg                ServerConfig
+	authSvc            *auth.Service
+	repoSvc            *repo.Service
+	evidenceSvc        *evidence.Service
+	prSvc              *pr.Service
+	ipLimiter          *RateLimiter
+	principalLimiter   *RateLimiter
+	parseLimiter       *RateLimiter
+	checksRetryLimiter *RateLimiter
 }
 
 // NewServer construye el servidor HTTP endurecido (chi/v5 + Huma v2, RFC 9457, /healthz, /openapi.json, /docs).
-func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service) (*Server, error) {
+func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, evidenceSvc *evidence.Service, prSvc *pr.Service) (*Server, error) {
 	InstallHumaErrorFactory()
 
 	if cfg.MaxBodyBytes <= 0 {
@@ -56,6 +65,9 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service) (
 	}
 	if cfg.MaxParseBytes <= 0 {
 		cfg.MaxParseBytes = defaultMaxParseBytes
+	}
+	if cfg.MaxEvidenceBytes <= 0 {
+		cfg.MaxEvidenceBytes = evidence.DefaultMaxEvidenceBytes
 	}
 	ipLimiter := cfg.IPRateLimiter
 	if ipLimiter == nil {
@@ -69,10 +81,16 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service) (
 	if parseLimiter == nil {
 		parseLimiter = NewRateLimiter(defaultParseRateMin, defaultParseBurst, nil)
 	}
+	checksRetryLimiter := cfg.ChecksRetryLimiter
+	if checksRetryLimiter == nil {
+		checksRetryLimiter = NewRateLimiter(defaultChecksRetryRateMin, defaultChecksRetryBurst, nil)
+	}
 
 	r := chi.NewRouter()
 	r.Use(SecurityHeaders)
-	r.Use(MaxBodyBytes(cfg.MaxBodyBytes))
+	// No se monta MaxBodyBytes en el router raíz para permitir que cada grupo/ruta
+	// aplique su límite específico (1 MiB JSON/Huma v2, 512 KiB /parse y /format,
+	// y MaxEvidenceBytes + 64 KiB de margen multipart en /evidence/files).
 	r.Use(RequireCSRF(cfg.AllowedOrigins))
 
 	// /healthz montado directo en chi sin consultar PostgreSQL (protege reposo de Neon Free).
@@ -107,14 +125,17 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service) (
 	api := humachi.New(r, humaCfg)
 
 	s := &Server{
-		Router:           r,
-		API:              api,
-		cfg:              cfg,
-		authSvc:          authSvc,
-		repoSvc:          repoSvc,
-		ipLimiter:        ipLimiter,
-		principalLimiter: principalLimiter,
-		parseLimiter:     parseLimiter,
+		Router:             r,
+		API:                api,
+		cfg:                cfg,
+		authSvc:            authSvc,
+		repoSvc:            repoSvc,
+		evidenceSvc:        evidenceSvc,
+		prSvc:              prSvc,
+		ipLimiter:          ipLimiter,
+		principalLimiter:   principalLimiter,
+		parseLimiter:       parseLimiter,
+		checksRetryLimiter: checksRetryLimiter,
 	}
 
 	s.registerAuthRoutes()
@@ -125,6 +146,12 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service) (
 		s.registerKeyRoutes()
 		s.registerRepoRoutes()
 		s.registerCommitRoutes()
+	}
+	if evidenceSvc != nil {
+		s.registerEvidenceRoutes()
+	}
+	if prSvc != nil {
+		s.registerPRRoutes()
 	}
 
 	return s, nil

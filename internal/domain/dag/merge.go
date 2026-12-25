@@ -22,6 +22,9 @@ const (
 	ConflictParentCycle           ConflictKind = "parent_cycle"
 	ConflictDeleteParentEditChild ConflictKind = "delete_parent_edit_child"
 	ConflictOrder                 ConflictKind = "order"
+	ConflictDocAddAdd             ConflictKind = "doc_add_add"
+	ConflictDocDeleteModify       ConflictKind = "doc_delete_modify"
+	ConflictRules                 ConflictKind = "rules_conflict"
 )
 
 // MergeConflict describe un choque explícito y determinístico en un 3-way merge.

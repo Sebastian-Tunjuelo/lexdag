@@ -16,10 +16,11 @@ INSERT INTO commits (
     signer_type,
     user_key_id,
     server_key_id,
-    signature_hex
+    signature_hex,
+    is_pure_sync
 )
 VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
 )
 RETURNING
     organization_id,
@@ -38,7 +39,8 @@ RETURNING
     signer_type,
     user_key_id,
     server_key_id,
-    signature_hex;
+    signature_hex,
+    is_pure_sync;
 
 -- name: GetCommit :one
 SELECT
@@ -58,7 +60,8 @@ SELECT
     signer_type,
     user_key_id,
     server_key_id,
-    signature_hex
+    signature_hex,
+    is_pure_sync
 FROM commits
 WHERE organization_id = $1 AND repo_id = $2 AND commit_hash = $3;
 
@@ -80,11 +83,21 @@ SELECT
     signer_type,
     user_key_id,
     server_key_id,
-    signature_hex
+    signature_hex,
+    is_pure_sync
 FROM commits
 WHERE organization_id = $1 AND repo_id = $2
 ORDER BY server_received_at DESC, commit_hash ASC
 LIMIT $3;
+
+-- name: ListCommitGraphByRepo :many
+SELECT
+    commit_hash,
+    parent_hashes,
+    author_id,
+    is_pure_sync
+FROM commits
+WHERE organization_id = $1 AND repo_id = $2;
 
 -- name: InsertCommitDocument :one
 INSERT INTO commit_documents (

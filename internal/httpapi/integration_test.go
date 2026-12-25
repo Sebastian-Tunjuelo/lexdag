@@ -121,7 +121,7 @@ func newIntegrationFixture(t *testing.T) *integrationFixture {
 		IPRateLimiter:    NewRateLimiter(1000, 1000, nil),
 		PrincipalLimiter: NewRateLimiter(1000, 1000, nil),
 		ParseRateLimiter: NewRateLimiter(1000, 1000, nil),
-	}, authSvc, repoSvc)
+	}, authSvc, repoSvc, nil, nil)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
 	}
@@ -454,8 +454,8 @@ func TestRF4_And_RF8_PATLifecycleAgentCeilingAndAuditChain(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("ListAuditLogsByOrg(orgA): %v", err)
 		}
-		if len(auditRows) != 7 {
-			t.Fatalf("esperaba 7 filas en audit_logs de orgA (incluyendo intento bad-agent y pat corto), obtuve %d", len(auditRows))
+		if len(auditRows) != 8 {
+			t.Fatalf("esperaba 8 filas en audit_logs de orgA (incluyendo intento bad-agent, human_session_required y pat corto), obtuve %d", len(auditRows))
 		}
 		if auditRows[0].Action != "auth.agent_action_forbidden" || auditRows[0].ActorType != "user" || auditRows[0].TokenID != nil {
 			t.Fatalf("primera fila debía registrar bad-agent con actor_type=user y token_id=nil, obtuve action=%s actor_type=%s token_id=%v", auditRows[0].Action, auditRows[0].ActorType, auditRows[0].TokenID)
@@ -468,12 +468,13 @@ func TestRF4_And_RF8_PATLifecycleAgentCeilingAndAuditChain(t *testing.T) {
 			t.Fatalf("metadata inesperada en fila bad-agent: %v", badAgentMeta)
 		}
 		if auditRows[1].Action != "pat.created" || auditRows[2].Action != "pat.created" ||
-			auditRows[3].Action != "auth.agent_action_forbidden" || auditRows[3].ActorType != "pat_agent" || auditRows[3].TokenID == nil ||
+			auditRows[3].Action != "auth.human_session_required" || auditRows[3].ActorType != "pat_personal" || auditRows[3].TokenID == nil ||
 			auditRows[4].Action != "auth.agent_action_forbidden" || auditRows[4].ActorType != "pat_agent" || auditRows[4].TokenID == nil ||
-			auditRows[5].Action != "pat.revoked" || auditRows[6].Action != "pat.created" {
+			auditRows[5].Action != "auth.agent_action_forbidden" || auditRows[5].ActorType != "pat_agent" || auditRows[5].TokenID == nil ||
+			auditRows[6].Action != "pat.revoked" || auditRows[7].Action != "pat.created" {
 			t.Fatalf("secuencia de eventos audit_logs inesperada: %+v", []string{
 				auditRows[0].Action, auditRows[1].Action, auditRows[2].Action,
-				auditRows[3].Action, auditRows[4].Action, auditRows[5].Action, auditRows[6].Action,
+				auditRows[3].Action, auditRows[4].Action, auditRows[5].Action, auditRows[6].Action, auditRows[7].Action,
 			})
 		}
 		for _, r := range auditRows {
