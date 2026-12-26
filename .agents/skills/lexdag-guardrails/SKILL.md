@@ -24,9 +24,10 @@ Skill propia del repositorio `lexdag` para ejecutar y diagnosticar de forma coor
    - **`select-star-prohibido`:** bloquea `SELECT *` y `RETURNING *` en los archivos crudos `internal/storage/postgres/queries/*.sql` (complementando a `sqlc vet`, que ya recibió el `*` expandido).
    - **`rls-faltante`:** toda tabla con columna `organization_id` en `internal/storage/postgres/migrations/*.sql` debe declarar `ENABLE ROW LEVEL SECURITY`, `FORCE ROW LEVEL SECURITY` y política con `NULLIF(current_setting('app.org_id', true), '')::uuid`, o estar en la lista cerrada de `ADR-0004` (`memberships`, `personal_access_tokens`, `outbox_jobs`).
    - **`audit-logs-inmutable`:** verifica `REVOKE UPDATE, DELETE` para `lexdag_app` y trigger `BEFORE UPDATE OR DELETE ON audit_logs`.
-   - **`cli-comando-prohibido`:** inspecciona el AST de `internal/cli` y `cmd/lexdag` para impedir registrar `approve`, `merge`, `push`, `pull` o `clone`.
+   - **`cli-comando-prohibido`:** inspecciona el AST de `internal/cli` y `cmd/lexdag` para impedir registrar `approve`, `merge`, `review`, `push`, `pull` o `clone`.
    - **`sqlc-config-invalida`:** valida `version: "2"`, `sql_package: "pgx/v5"` y reglas `vet` declaradas/activas en `sqlc.yaml`.
-   - **`web-dependencia-prohibida`:** cuando exista `web/package.json`, prohíbe `react-markdown`, `remark*` y `rehype*` (fuente única en Go vía `POST /parse` y `POST /format`).
+   - **`web-dependencia-prohibida`:** cuando exista `web/package.json`, prohíbe `react-markdown`, `remark*`, `rehype*`, `marked`, `markdown-it`, `showdown` y `micromark` (fuente única en Go vía `POST /parse` y `POST /format`).
+   - **`pgvector-index-prohibido`:** prohíbe índices aproximados `USING hnsw` o `USING ivfflat` en `internal/storage/postgres/migrations/*.sql` (v1 usa scan exacto filtrado).
 
 ## Flujo recomendado
 
