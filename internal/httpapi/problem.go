@@ -12,6 +12,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/governance"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/rag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/repo"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
 	"github.com/danielgtaylor/huma/v2"
@@ -219,6 +220,15 @@ func MapError(err error) *ProblemDetails {
 			status = http.StatusBadRequest
 		}
 		return NewProblem(status, govErr.Code, govErr.Message)
+	}
+	if errors.Is(err, rag.ErrInvalidInput) {
+		return NewProblem(http.StatusUnprocessableEntity, "VALIDATION_ERROR", err.Error())
+	}
+	if errors.Is(err, rag.ErrRepoNotFound) || errors.Is(err, rag.ErrBranchNotFound) {
+		return NewProblem(http.StatusNotFound, "RESOURCE_NOT_FOUND", err.Error())
+	}
+	if errors.Is(err, rag.ErrProviderUnavailable) {
+		return NewProblem(http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "el proveedor de IA no está disponible temporalmente")
 	}
 	if errors.Is(err, postgres.ErrNotFound) {
 		return NewProblem(http.StatusNotFound, "RESOURCE_NOT_FOUND", "recurso no encontrado")

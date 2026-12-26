@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/clause"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
@@ -24,6 +25,7 @@ type RAGAnalysisInput struct {
 	HeadCommitHash   string
 	TargetCommitHash string
 	LCACommitHash    string
+	TargetDocs       map[string]*clause.Document
 	MergedTree       dag.TreeMergeResult
 }
 
@@ -277,6 +279,7 @@ func (h *PRCheckRAGHandler) Execute(ctx context.Context, workerPool *pgxpool.Poo
 		HeadCommitHash:   p.HeadCommitHash,
 		TargetCommitHash: p.TargetCommitHash,
 		LCACommitHash:    lcaHash,
+		TargetDocs:       tgtSnap.docs,
 		MergedTree:       mergeRes,
 	})
 	if err != nil {

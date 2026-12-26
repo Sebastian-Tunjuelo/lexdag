@@ -7,6 +7,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/rag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/repo"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
@@ -24,6 +25,8 @@ const (
 	defaultParseBurst               = 20
 	defaultChecksRetryRateMin       = 10
 	defaultChecksRetryBurst         = 3
+	defaultSearchRateMin            = 30
+	defaultSearchBurst              = 10
 )
 
 // ServerConfig parametriza el servidor HTTP de lexdagd.
@@ -39,6 +42,8 @@ type ServerConfig struct {
 	PrincipalLimiter   *RateLimiter
 	ParseRateLimiter   *RateLimiter
 	ChecksRetryLimiter *RateLimiter
+	SearchRateLimiter  *RateLimiter
+	SearchSvc          *rag.SearchService
 }
 
 // Server agrupa el router chi/v5 y la instancia Huma v2 con OpenAPI 3.1.
@@ -50,10 +55,12 @@ type Server struct {
 	repoSvc            *repo.Service
 	evidenceSvc        *evidence.Service
 	prSvc              *pr.Service
+	searchSvc          *rag.SearchService
 	ipLimiter          *RateLimiter
 	principalLimiter   *RateLimiter
 	parseLimiter       *RateLimiter
 	checksRetryLimiter *RateLimiter
+	searchLimiter      *RateLimiter
 }
 
 // NewServer construye el servidor HTTP endurecido (chi/v5 + Huma v2, RFC 9457, /healthz, /openapi.json, /docs).
@@ -84,6 +91,10 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 	checksRetryLimiter := cfg.ChecksRetryLimiter
 	if checksRetryLimiter == nil {
 		checksRetryLimiter = NewRateLimiter(defaultChecksRetryRateMin, defaultChecksRetryBurst, nil)
+	}
+	searchLimiter := cfg.SearchRateLimiter
+	if searchLimiter == nil {
+		searchLimiter = NewRateLimiter(defaultSearchRateMin, defaultSearchBurst, nil)
 	}
 
 	r := chi.NewRouter()
@@ -132,10 +143,12 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 		repoSvc:            repoSvc,
 		evidenceSvc:        evidenceSvc,
 		prSvc:              prSvc,
+		searchSvc:          cfg.SearchSvc,
 		ipLimiter:          ipLimiter,
 		principalLimiter:   principalLimiter,
 		parseLimiter:       parseLimiter,
 		checksRetryLimiter: checksRetryLimiter,
+		searchLimiter:      searchLimiter,
 	}
 
 	s.registerAuthRoutes()
@@ -152,6 +165,9 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 	}
 	if prSvc != nil {
 		s.registerPRRoutes()
+	}
+	if cfg.SearchSvc != nil {
+		s.registerSearchRoutes()
 	}
 
 	return s, nil
@@ -200,6 +216,7 @@ func BuildOpenAPIJSON() ([]byte, error) {
 	s.registerCommitRoutes()
 	s.registerEvidenceRoutes()
 	s.registerPRRoutes()
+	s.registerSearchRoutes()
 
 	data, err := json.MarshalIndent(s.API.OpenAPI(), "", "  ")
 	if err != nil {

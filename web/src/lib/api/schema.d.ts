@@ -644,6 +644,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/repos/{repoId}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Buscar cláusulas mediante motor RAG híbrido (FTS + pgvector exacto + RRF) */
+        post: operations["org-repos-search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parse": {
         parameters: {
             query?: never;
@@ -746,8 +763,12 @@ export interface components {
             code: string;
             doc_key?: string;
             message: string;
+            related_clause_id?: string;
+            related_doc_key?: string;
+            related_excerpt?: string;
             rule_id?: string;
             severity: string;
+            source_excerpt?: string;
             target_id?: string;
         };
         CheckSummary: {
@@ -1698,6 +1719,59 @@ export interface components {
             rules: components["schemas"]["RuleSnapshot"][] | null;
             rules_hash: string;
             rules_yaml: string;
+        };
+        SearchHit: {
+            clause_hash: string;
+            clause_id: string;
+            doc_key: string;
+            /** Format: int64 */
+            fts_rank?: number;
+            heading: string;
+            /** Format: double */
+            score: number;
+            snippet: string;
+            /** Format: int64 */
+            vector_rank?: number;
+        };
+        SearchOutput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SearchOutput.json
+             */
+            readonly $schema?: string;
+            branch: string;
+            commit_hash: string;
+            /** Format: int64 */
+            indexed_new: number;
+            mode: string;
+            model?: string;
+            repo_id: string;
+            results: components["schemas"]["SearchHit"][] | null;
+            /** Format: int64 */
+            total: number;
+        };
+        SearchRepoRequestBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SearchRepoRequestBody.json
+             */
+            readonly $schema?: string;
+            /** @description Rama objetivo (por defecto main). */
+            branch?: string;
+            /**
+             * Format: int64
+             * @description Cantidad máxima de resultados (1..20, por defecto 10).
+             */
+            limit?: number;
+            /**
+             * @description Modalidad de recuperación: hybrid (por defecto), fts o vector.
+             * @enum {string}
+             */
+            mode?: "hybrid" | "fts" | "vector";
+            /** @description Consulta léxica o semántica sobre las cláusulas de la rama. */
+            query: string;
         };
         ServerKeySummary: {
             /** Format: date-time */
@@ -3571,6 +3645,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "org-repos-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID de la organización. */
+                orgId: string;
+                /** @description UUID del repositorio. */
+                repoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRepoRequestBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchOutput"];
                 };
             };
             /** @description Error */

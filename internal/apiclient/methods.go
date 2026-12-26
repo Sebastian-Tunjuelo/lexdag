@@ -460,3 +460,13 @@ func (c *Client) GetPRGates(ctx context.Context, orgID, repoID, prID string) (Me
 	err := c.doJSON(ctx, http.MethodGet, path, nil, nil, &out)
 	return out, err
 }
+
+// --- Búsqueda RAG híbrida ---
+
+// Search ejecuta una búsqueda híbrida, fts o vector sobre el HEAD de una rama.
+func (c *Client) Search(ctx context.Context, orgID, repoID string, req SearchRequest) (SearchResponse, error) {
+	var out SearchResponse
+	path := fmt.Sprintf("/api/v1/orgs/%s/repos/%s/search", pathSeg(orgID), pathSeg(repoID))
+	err := c.doJSON(ctx, http.MethodPost, path, nil, req, &out)
+	return out, err
+}

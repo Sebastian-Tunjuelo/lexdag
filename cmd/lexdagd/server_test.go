@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/ai"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
@@ -122,6 +123,45 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 		badOutbox["LEXDAG_OUTBOX_LEASE_TTL"] = "5s"
 		if _, err := LoadConfig(getenv(badOutbox)); err == nil {
 			t.Fatal("LoadConfig debía rechazar LEXDAG_OUTBOX_LEASE_TTL < 15s")
+		}
+
+		// Validar defaults y reglas fail-fast de LEXDAG_AI_*.
+		if cfg.AIProvider != ai.ProviderFake || cfg.GeminiEmbedModel != ai.DefaultGeminiEmbedMod || cfg.GeminiGenModel != ai.DefaultGeminiGenMod || cfg.AITimeout != ai.DefaultRequestTimeout {
+			t.Fatalf("defaults AI inesperados: provider=%q embed=%q gen=%q timeout=%s", cfg.AIProvider, cfg.GeminiEmbedModel, cfg.GeminiGenModel, cfg.AITimeout)
+		}
+		cloneBase := func() map[string]string {
+			m := make(map[string]string, len(base))
+			for k, v := range base {
+				m[k] = v
+			}
+			return m
+		}
+		badAI := cloneBase()
+		badAI["LEXDAG_AI_PROVIDER"] = "openai"
+		if _, err := LoadConfig(getenv(badAI)); err == nil {
+			t.Fatal("LoadConfig debía rechazar LEXDAG_AI_PROVIDER inválido")
+		}
+		geminiNoKey := cloneBase()
+		geminiNoKey["LEXDAG_AI_PROVIDER"] = "gemini"
+		if _, err := LoadConfig(getenv(geminiNoKey)); err == nil {
+			t.Fatal("LoadConfig debía exigir LEXDAG_GEMINI_API_KEY cuando LEXDAG_AI_PROVIDER=gemini")
+		}
+		geminiOK := cloneBase()
+		geminiOK["LEXDAG_AI_PROVIDER"] = "gemini"
+		geminiOK["LEXDAG_GEMINI_API_KEY"] = "secret-gemini-test-key"
+		geminiOK["LEXDAG_AI_TIMEOUT"] = "15s"
+		cfgG, err := LoadConfig(getenv(geminiOK))
+		if err != nil || cfgG.AIProvider != ai.ProviderGemini || cfgG.AITimeout != 15*time.Second {
+			t.Fatalf("LoadConfig gemini válido falló: %v (cfg=%+v)", err, cfgG)
+		}
+		badTimeout := cloneBase()
+		badTimeout["LEXDAG_AI_TIMEOUT"] = "500ms"
+		if _, err := LoadConfig(getenv(badTimeout)); err == nil {
+			t.Fatal("LoadConfig debía rechazar LEXDAG_AI_TIMEOUT < 2s")
+		}
+		badTimeout["LEXDAG_AI_TIMEOUT"] = "121s"
+		if _, err := LoadConfig(getenv(badTimeout)); err == nil {
+			t.Fatal("LoadConfig debía rechazar LEXDAG_AI_TIMEOUT > 120s")
 		}
 	})
 }

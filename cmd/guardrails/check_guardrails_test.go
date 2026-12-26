@@ -190,5 +190,23 @@ func bad() *cobra.Command {
 			}
 			assertViolationRule(t, v, "select-star-prohibido")
 		})
+
+		// 10. Caso negativo: índices aproximados pgvector (HNSW / IVFFlat) prohibidos en v1.
+		for _, idxType := range []string{"hnsw", "ivfflat"} {
+			t.Run("pgvector-index-prohibido-"+idxType, func(t *testing.T) {
+				tmp := t.TempDir()
+				writeTempFile(t, tmp, "internal/storage/postgres/migrations/0012_bad.sql", `
+-- +goose Up
+CREATE INDEX idx_bad ON embeddings USING `+idxType+` (embedding vector_cosine_ops);
+-- +goose Down
+DROP INDEX idx_bad;
+`)
+				v, err := CheckGuardrails(tmp)
+				if err != nil {
+					t.Fatalf("CheckGuardrails error: %v", err)
+				}
+				assertViolationRule(t, v, "pgvector-index-prohibido")
+			})
+		}
 	})
 }

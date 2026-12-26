@@ -149,13 +149,17 @@ type ReviewSummary struct {
 
 // CheckFinding representa un hallazgo determinístico en pr_checks.findings_json.
 type CheckFinding struct {
-	Code     string `json:"code"`
-	Severity string `json:"severity"` // "critical" | "warning"
-	DocKey   string `json:"doc_key,omitempty"`
-	ClauseID string `json:"clause_id,omitempty"`
-	TargetID string `json:"target_id,omitempty"`
-	RuleID   string `json:"rule_id,omitempty"`
-	Message  string `json:"message"`
+	Code            string `json:"code"`
+	Severity        string `json:"severity"` // "critical" | "warning"
+	DocKey          string `json:"doc_key,omitempty"`
+	ClauseID        string `json:"clause_id,omitempty"`
+	TargetID        string `json:"target_id,omitempty"`
+	RuleID          string `json:"rule_id,omitempty"`
+	RelatedDocKey   string `json:"related_doc_key,omitempty"`
+	RelatedClauseID string `json:"related_clause_id,omitempty"`
+	SourceExcerpt   string `json:"source_excerpt,omitempty"`
+	RelatedExcerpt  string `json:"related_excerpt,omitempty"`
+	Message         string `json:"message"`
 }
 
 // CheckSummary describe el estado de una verificación individual.

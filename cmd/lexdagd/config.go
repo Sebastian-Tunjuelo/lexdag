@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/ai"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
@@ -29,6 +30,8 @@ const (
 	maxAllowedOutboxConcurrency = 8
 	minOutboxLeaseTTL           = 15 * time.Second
 	maxOutboxLeaseTTL           = 15 * time.Minute
+	minAITimeout                = 2 * time.Second
+	maxAITimeout                = 120 * time.Second
 )
 
 // Config contiene la configuración validada al arranque de lexdagd.
@@ -49,6 +52,11 @@ type Config struct {
 	MaxEvidenceBytes    int64
 	OutboxConcurrency   int
 	OutboxLeaseTTL      time.Duration
+	AIProvider          string
+	GeminiAPIKey        string
+	GeminiEmbedModel    string
+	GeminiGenModel      string
+	AITimeout           time.Duration
 }
 
 // LoadConfig lee y valida de forma fail-fast las variables de entorno de SPEC-07, SPEC-09 §5.4 y SPEC-13 §5.3.
@@ -165,6 +173,37 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		outboxLeaseTTL = d
 	}
 
+	aiProvider := strings.ToLower(strings.TrimSpace(getenv("LEXDAG_AI_PROVIDER")))
+	if aiProvider == "" {
+		aiProvider = ai.ProviderFake
+	}
+	if aiProvider != ai.ProviderFake && aiProvider != ai.ProviderGemini {
+		return Config{}, fmt.Errorf("lexdagd: LEXDAG_AI_PROVIDER (%q) debe ser %q o %q", aiProvider, ai.ProviderFake, ai.ProviderGemini)
+	}
+
+	geminiAPIKey := strings.TrimSpace(getenv("LEXDAG_GEMINI_API_KEY"))
+	if aiProvider == ai.ProviderGemini && geminiAPIKey == "" {
+		return Config{}, errors.New("lexdagd: LEXDAG_GEMINI_API_KEY es obligatoria cuando LEXDAG_AI_PROVIDER=gemini")
+	}
+
+	geminiEmbedModel := strings.TrimSpace(getenv("LEXDAG_GEMINI_EMBED_MODEL"))
+	if geminiEmbedModel == "" {
+		geminiEmbedModel = ai.DefaultGeminiEmbedMod
+	}
+	geminiGenModel := strings.TrimSpace(getenv("LEXDAG_GEMINI_GEN_MODEL"))
+	if geminiGenModel == "" {
+		geminiGenModel = ai.DefaultGeminiGenMod
+	}
+
+	aiTimeout := ai.DefaultRequestTimeout
+	if rawAITimeout := strings.TrimSpace(getenv("LEXDAG_AI_TIMEOUT")); rawAITimeout != "" {
+		d, err := time.ParseDuration(rawAITimeout)
+		if err != nil || d < minAITimeout || d > maxAITimeout {
+			return Config{}, fmt.Errorf("lexdagd: LEXDAG_AI_TIMEOUT (%q) debe ser una duración entre %s y %s", rawAITimeout, minAITimeout, maxAITimeout)
+		}
+		aiTimeout = d
+	}
+
 	return Config{
 		ListenAddr:          listenAddr,
 		AppDSN:              appDSN,
@@ -182,6 +221,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		MaxEvidenceBytes:    maxEvidenceBytes,
 		OutboxConcurrency:   outboxConcurrency,
 		OutboxLeaseTTL:      outboxLeaseTTL,
+		AIProvider:          aiProvider,
+		GeminiAPIKey:        geminiAPIKey,
+		GeminiEmbedModel:    geminiEmbedModel,
+		GeminiGenModel:      geminiGenModel,
+		AITimeout:           aiTimeout,
 	}, nil
 }
 

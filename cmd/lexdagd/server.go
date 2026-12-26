@@ -11,12 +11,14 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/ai"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/rag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/repo"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/blobs"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
@@ -151,6 +153,35 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		return err
 	}
 
+	var (
+		embedder ai.Embedder
+		detector ai.ContradictionDetector
+	)
+	aiProvider := cfg.AIProvider
+	if aiProvider == "" {
+		aiProvider = ai.ProviderFake
+	}
+	switch aiProvider {
+	case ai.ProviderFake:
+		embedder = ai.NewFakeEmbedder()
+		detector = ai.NewFakeContradictionDetector()
+	case ai.ProviderGemini:
+		gc, gcErr := ai.NewGeminiClient(ctx, ai.GeminiConfig{
+			APIKey:     cfg.GeminiAPIKey,
+			EmbedModel: cfg.GeminiEmbedModel,
+			GenModel:   cfg.GeminiGenModel,
+			Timeout:    cfg.AITimeout,
+		})
+		if gcErr != nil {
+			return gcErr
+		}
+		embedder = gc
+		detector = ai.NewGeminiDetectorAdapter(gc)
+	default:
+		return fmt.Errorf("lexdagd: proveedor IA no soportado: %q", aiProvider)
+	}
+	logger.Info("proveedor IA inicializado", slog.String("ai_provider", aiProvider), slog.String("embed_model", embedder.Model()), slog.String("gen_model", detector.Model()))
+
 	workerPool, err := outbox.NewWorkerPool(workerDBPool, cfg.SigningKey, outbox.WorkerConfig{
 		Concurrency: cfg.OutboxConcurrency,
 		LeaseTTL:    cfg.OutboxLeaseTTL,
@@ -159,11 +190,20 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 	if err != nil {
 		return err
 	}
-	ragHandler, err := pr.NewPRCheckRAGHandler(pr.NoopRAGAnalyzer{})
+	ragAnalyzer, err := rag.NewPRAnalyzer(workerDBPool, embedder, detector, rag.AnalyzerConfig{})
+	if err != nil {
+		return err
+	}
+	ragHandler, err := pr.NewPRCheckRAGHandler(ragAnalyzer)
 	if err != nil {
 		return err
 	}
 	if err := workerPool.RegisterHandler(outbox.JobTypePRCheckRAG, ragHandler); err != nil {
+		return err
+	}
+
+	searchSvc, err := rag.NewSearchService(pool, embedder, rag.SearchConfig{})
+	if err != nil {
 		return err
 	}
 
@@ -179,6 +219,7 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		CookieSecure:     cfg.CookieSecure,
 		EnableDocs:       cfg.EnableDocs,
 		MaxEvidenceBytes: cfg.MaxEvidenceBytes,
+		SearchSvc:        searchSvc,
 		Proxy: httpapi.ProxyConfig{
 			SharedSecret:      cfg.ProxySharedSecret,
 			TrustProxyHeaders: cfg.TrustProxyHeaders,

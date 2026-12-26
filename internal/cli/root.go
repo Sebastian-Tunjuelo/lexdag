@@ -206,6 +206,7 @@ func newRootCmdWithOpts(version string, deps Deps) (*cobra.Command, *rootOptions
 		newBlameCmd(opts),
 		newEvidenceCmd(opts),
 		newPRCmd(opts),
+		newSearchCmd(opts),
 	)
 
 	return rootCmd, opts

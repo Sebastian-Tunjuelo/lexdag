@@ -32,6 +32,7 @@ var (
 	sqlcSQLRulesRe  = regexp.MustCompile(`(?m)^\s+rules\s*:`)
 	sqlcRuleItemRe  = regexp.MustCompile(`(?m)^\s+-\s+name\s*:\s*\S+`)
 	forbiddenWebDep = regexp.MustCompile(`^(react-markdown|remark|remark-.+|rehype|rehype-.+|marked|markdown-it|showdown|micromark)$`)
+	pgvectorApproxRe = regexp.MustCompile(`(?is)\bUSING\s+(hnsw|ivfflat)\b`)
 
 	rlsExceptions = map[string]bool{
 		"memberships":            true,
@@ -88,6 +89,12 @@ func CheckGuardrails(root string) ([]SpecViolation, error) {
 		return nil, err
 	}
 	violations = append(violations, webViolations...)
+
+	pgvecViolations, err := checkNoPgvectorApproxIndex(root)
+	if err != nil {
+		return nil, err
+	}
+	violations = append(violations, pgvecViolations...)
 
 	return violations, nil
 }
@@ -433,6 +440,44 @@ func checkMigrationsRLSAndAudit(root string) ([]SpecViolation, error) {
 		}
 	}
 
+	return violations, nil
+}
+
+func checkNoPgvectorApproxIndex(root string) ([]SpecViolation, error) {
+	migDir := filepath.Join(root, "internal", "storage", "postgres", "migrations")
+	entries, err := os.ReadDir(migDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
+			files = append(files, filepath.Join(migDir, e.Name()))
+		}
+	}
+	sort.Strings(files)
+
+	var violations []SpecViolation
+	for _, path := range files {
+		raw, readErr := os.ReadFile(path) // #nosec G304 -- ruta controlada bajo migDir
+		if readErr != nil {
+			return nil, readErr
+		}
+		rel, _ := filepath.Rel(root, path)
+		relSlash := filepath.ToSlash(rel)
+		upOnly := stripSQLComments(extractGooseUp(string(raw)))
+		if match := pgvectorApproxRe.FindString(upOnly); match != "" {
+			violations = append(violations, SpecViolation{
+				File:   relSlash,
+				Rule:   "pgvector-index-prohibido",
+				Detail: fmt.Sprintf("índice aproximado pgvector prohibido en v1 (%q); usar scan exacto filtrado", match),
+			})
+		}
+	}
 	return violations, nil
 }
 

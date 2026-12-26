@@ -1,6 +1,6 @@
 # `lexdag` — Contexto raíz del proyecto
 
-> **Estado del proyecto al 2026-12-25.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`) y `SPEC-13` (`v0.3` — Outbox resiliente) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`. **`ADR-0001..ADR-0004` en `Accepted`; `ADR-0005` en `proposed`.** Siguiente paso: redactar y aprobar `SPEC-14` (RAG híbrido + detección asistida de contradicciones).
+> **Estado del proyecto al 2026-12-26.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `SPEC-13` (`v0.3` — Outbox resiliente) y `SPEC-14` (`v0.3` — RAG híbrido y detección asistida de contradicciones) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`. **`ADR-0001..ADR-0004` en `Accepted`; `ADR-0005` y `ADR-0006` en `proposed`.** Siguiente paso: redactar y aprobar `SPEC-15` (Evaluación comparativa RAG).
 >
 > **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-17`), pendientes (`P-3`) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
 >

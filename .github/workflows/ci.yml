@@ -108,7 +108,7 @@ jobs:
         run: go tool -modfile tools.mod goose -dir internal/storage/postgres/migrations postgres "$LEXDAG_TEST_MIGRATOR_DSN" up
 
       - name: Pruebas de integración PostgreSQL y MinIO con -race
-        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/ai/... ./internal/rag/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
 
   web:
     name: UI Web (OpenAPI no-drift, typecheck, Vitest y build)

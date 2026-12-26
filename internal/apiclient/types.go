@@ -504,3 +504,35 @@ type SyncResult struct {
 type itemsEnvelope[T any] struct {
 	Items []T `json:"items"`
 }
+
+// SearchRequest parametriza POST /api/v1/orgs/{orgId}/repos/{repoId}/search.
+type SearchRequest struct {
+	Query  string `json:"query"`
+	Branch string `json:"branch,omitempty"`
+	Mode   string `json:"mode,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+}
+
+// SearchHit representa un resultado individual del motor RAG híbrido.
+type SearchHit struct {
+	DocKey     string  `json:"doc_key"`
+	ClauseID   string  `json:"clause_id"`
+	ClauseHash string  `json:"clause_hash"`
+	Heading    string  `json:"heading"`
+	Snippet    string  `json:"snippet"`
+	Score      float64 `json:"score"`
+	FTSRank    *int    `json:"fts_rank,omitempty"`
+	VectorRank *int    `json:"vector_rank,omitempty"`
+}
+
+// SearchResponse encapsula la respuesta de POST .../search.
+type SearchResponse struct {
+	RepoID     string      `json:"repo_id"`
+	Branch     string      `json:"branch"`
+	CommitHash string      `json:"commit_hash"`
+	Mode       string      `json:"mode"`
+	Model      string      `json:"model,omitempty"`
+	IndexedNew int         `json:"indexed_new"`
+	Total      int         `json:"total"`
+	Results    []SearchHit `json:"results"`
+}

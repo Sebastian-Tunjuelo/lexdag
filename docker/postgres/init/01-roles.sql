@@ -1,5 +1,8 @@
--- Inicialización idempotente de roles PostgreSQL 17 para desarrollo local y CI.
+-- Inicialización idempotente de extensiones y roles PostgreSQL 17 para desarrollo local y CI.
 -- Credenciales exclusivamente de desarrollo local; nunca reutilizar en producción.
+
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS unaccent;
 
 DO $$
 BEGIN

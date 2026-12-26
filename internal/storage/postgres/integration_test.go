@@ -162,6 +162,7 @@ func TestRF2_MigrationsAndCoreSchema(t *testing.T) {
 			"branches",
 			"commit_documents",
 			"commits",
+			"embeddings",
 			"evidence_items",
 			"invitations",
 			"memberships",
@@ -1536,6 +1537,265 @@ func TestRF1_Spec13OutboxSchemaWorkerRoleAndRLS(t *testing.T) {
 		}
 		if err := VerifyOrgAuditChain(ctx, appPool, orgA.ID); err != nil {
 			t.Fatalf("VerifyOrgAuditChain(orgA) tras insert de worker: %v", err)
+		}
+	})
+}
+
+func TestSPEC14_EmbeddingsAndFTS(t *testing.T) {
+	env := requireDBTestEnv(t)
+	if env.workerDSN == "" {
+		if os.Getenv("LEXDAG_REQUIRE_DB_TESTS") == "1" {
+			t.Fatal("LEXDAG_REQUIRE_DB_TESTS=1 pero falta LEXDAG_TEST_WORKER_DSN")
+		}
+		t.Skip("omitida prueba de integración SPEC-14: defina LEXDAG_TEST_WORKER_DSN")
+	}
+
+	ctx := context.Background()
+	root := repoRootForDBTests(t)
+	migDir := filepath.Join(root, "internal", "storage", "postgres", "migrations")
+
+	runGoose := func(args ...string) {
+		t.Helper()
+		full := append([]string{"tool", "-modfile", "tools.mod", "goose", "-dir", migDir, "postgres", env.migratorDSN}, args...)
+		cmd := exec.Command("go", full...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("goose %v falló: %v\n%s", args, err, string(out))
+		}
+	}
+
+	t.Run("RF-1: Migraciones goose 0012-0013 up/down/up, public.spanish_unaccent, tabla embeddings con FORCE RLS dual y sin HNSW, compatibilidad SimpleProtocol, regla pgvector-index-prohibido en check-guardrails, sqlc generate y sqlc vet", func(t *testing.T) {
+		runGoose("up")
+		runGoose("down-to", "11")
+		runGoose("up")
+
+		appPool, err := NewPool(ctx, PoolConfig{DSN: env.appDSN, SimpleProtocol: true})
+		if err != nil {
+			t.Fatalf("NewPool(app): %v", err)
+		}
+		defer appPool.Close()
+
+		workerPool, err := NewPool(ctx, PoolConfig{DSN: env.workerDSN, MaxConns: 4, SimpleProtocol: true})
+		if err != nil {
+			t.Fatalf("NewPool(worker): %v", err)
+		}
+		defer workerPool.Close()
+
+		// 1. Verificar configuración FTS public.spanish_unaccent.
+		var tsExists bool
+		if err := appPool.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM pg_ts_config c
+				JOIN pg_namespace n ON n.oid = c.cfgnamespace
+				WHERE n.nspname = 'public' AND c.cfgname = 'spanish_unaccent'
+			)
+		`).Scan(&tsExists); err != nil {
+			t.Fatalf("verificar pg_ts_config: %v", err)
+		}
+		if !tsExists {
+			t.Fatal("falta configuración FTS public.spanish_unaccent")
+		}
+
+		// 2. Verificar ENABLE y FORCE ROW LEVEL SECURITY en embeddings.
+		var rls, forceRLS bool
+		if err := appPool.QueryRow(ctx, `
+			SELECT c.relrowsecurity, c.relforcerowsecurity
+			FROM pg_class c
+			JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = 'public' AND c.relname = 'embeddings'
+		`).Scan(&rls, &forceRLS); err != nil {
+			t.Fatalf("verificar RLS en embeddings: %v", err)
+		}
+		if !rls || !forceRLS {
+			t.Fatalf("embeddings debe tener ENABLE y FORCE RLS (rls=%v, force=%v)", rls, forceRLS)
+		}
+
+		// 3. Verificar ausencia de índices HNSW o IVFFlat en embeddings.
+		rows, err := appPool.Query(ctx, `
+			SELECT indexname, indexdef FROM pg_indexes
+			WHERE schemaname = 'public' AND tablename = 'embeddings'
+		`)
+		if err != nil {
+			t.Fatalf("consultar pg_indexes: %v", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var name, def string
+			if err := rows.Scan(&name, &def); err != nil {
+				t.Fatalf("scan pg_indexes: %v", err)
+			}
+			lowerDef := strings.ToLower(def)
+			if strings.Contains(lowerDef, "using hnsw") || strings.Contains(lowerDef, "using ivfflat") {
+				t.Fatalf("índice aproximado prohibido en embeddings: %s -> %s", name, def)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("iterar pg_indexes: %v", err)
+		}
+
+		// 4. Sembrar dos organizaciones y repositorios para probar insert/select con SimpleProtocol.
+		store := NewPreTenantStore(appPool)
+		orgA, err := store.CreateOrganization(ctx, db.CreateOrganizationParams{
+			ID: uuid.New(), Slug: "emb-rf1-a-" + uuid.NewString()[:8], Name: "EMB Org A",
+		})
+		if err != nil {
+			t.Fatalf("CreateOrganization A: %v", err)
+		}
+		orgB, err := store.CreateOrganization(ctx, db.CreateOrganizationParams{
+			ID: uuid.New(), Slug: "emb-rf1-b-" + uuid.NewString()[:8], Name: "EMB Org B",
+		})
+		if err != nil {
+			t.Fatalf("CreateOrganization B: %v", err)
+		}
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		email := "emb-rf1-" + uuid.NewString()[:8] + "@ejemplo.test"
+		pw := "hash"
+		user, err := store.CreateUser(ctx, db.CreateUserParams{
+			ID: uuid.New(), Email: &email, DisplayName: "EMB User", PasswordHash: &pw, IsActive: true,
+		})
+		if err != nil {
+			t.Fatalf("CreateUser: %v", err)
+		}
+		repoA := uuid.New()
+		if err := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			_, err := q.CreateRepository(ctx, db.CreateRepositoryParams{
+				ID: repoA, OrganizationID: orgA.ID, Slug: "emb-repo-" + uuid.NewString()[:8],
+				Name: "Repo EMB", CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			})
+			return err
+		}); err != nil {
+			t.Fatalf("CreateRepository A: %v", err)
+		}
+
+		vecParts := make([]string, 768)
+		for i := range vecParts {
+			if i == 0 {
+				vecParts[i] = "1"
+			} else {
+				vecParts[i] = "0"
+			}
+		}
+		vecText := "[" + strings.Join(vecParts, ",") + "]"
+		hashApp := strings.Repeat("a", 64)
+		hashWorker := strings.Repeat("b", 64)
+
+		// Inserción y lectura vía lexdag_app (SimpleProtocol).
+		if err := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			if err := q.InsertEmbeddingChunk(ctx, db.InsertEmbeddingChunkParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA,
+				ClauseHash: hashApp, ChunkIndex: 0, Model: "fake-hash-768",
+				Dimensions: 768, TaskType: "SEMANTIC_SIMILARITY",
+				ChunkText: "Indemnización por incumplimiento contractual",
+				Embedding: vecText, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			keys, err := q.ListExistingEmbeddingKeys(ctx, db.ListExistingEmbeddingKeysParams{
+				OrganizationID: orgA.ID, RepoID: repoA, Model: "fake-hash-768",
+				Dimensions: 768, TaskType: "SEMANTIC_SIMILARITY", ClauseHashes: []string{hashApp},
+			})
+			if err != nil {
+				return err
+			}
+			if len(keys) != 1 || keys[0].ClauseHash != hashApp {
+				return fmt.Errorf("ListExistingEmbeddingKeys inesperado: %+v", keys)
+			}
+			ftsRows, err := q.SearchEmbeddingsFTS(ctx, db.SearchEmbeddingsFTSParams{
+				QueryText: "indemnizacion", OrganizationID: orgA.ID, RepoID: repoA,
+				Model: "fake-hash-768", Dimensions: 768, TaskType: "SEMANTIC_SIMILARITY",
+				ClauseHashes: []string{hashApp}, LimitCount: 10,
+			})
+			if err != nil {
+				return err
+			}
+			if len(ftsRows) != 1 {
+				return fmt.Errorf("SearchEmbeddingsFTS sin tildes esperaba 1 fila, obtuve %d", len(ftsRows))
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("insert/select appPool: %v", err)
+		}
+
+		// Inserción y lectura vía lexdag_worker (SimpleProtocol).
+		if err := WithTenantTx(ctx, workerPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			if err := q.InsertEmbeddingChunk(ctx, db.InsertEmbeddingChunkParams{
+				ID: uuid.New(), OrganizationID: orgA.ID, RepoID: repoA,
+				ClauseHash: hashWorker, ChunkIndex: 0, Model: "fake-hash-768",
+				Dimensions: 768, TaskType: "SEMANTIC_SIMILARITY",
+				ChunkText: "Notificación previa de rescisión",
+				Embedding: vecText, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			vecRows, err := q.SearchEmbeddingsVectorExact(ctx, db.SearchEmbeddingsVectorExactParams{
+				QueryEmbedding: vecText, OrganizationID: orgA.ID, RepoID: repoA,
+				Model: "fake-hash-768", Dimensions: 768, TaskType: "SEMANTIC_SIMILARITY",
+				ClauseHashes: []string{hashApp, hashWorker}, LimitCount: 10,
+			})
+			if err != nil {
+				return err
+			}
+			if len(vecRows) != 2 {
+				return fmt.Errorf("SearchEmbeddingsVectorExact esperaba 2 filas, obtuve %d", len(vecRows))
+			}
+			adhocRows, err := q.SearchAdHocChunksFTS(ctx, db.SearchAdHocChunksFTSParams{
+				ClauseHashes: []string{hashWorker},
+				ChunkIndices: []int32{0},
+				ChunkTexts:   []string{"Notificación previa de rescisión"},
+				QueryText:    "notificacion rescision",
+				LimitCount:   5,
+			})
+			if err != nil {
+				return err
+			}
+			if len(adhocRows) != 1 || adhocRows[0].ClauseHash != hashWorker {
+				return fmt.Errorf("SearchAdHocChunksFTS inesperado: %+v", adhocRows)
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("insert/select workerPool: %v", err)
+		}
+
+		// 5. Sin contexto app.org_id -> 0 filas para ambos roles.
+		for name, p := range map[string]*pgxpool.Pool{"app": appPool, "worker": workerPool} {
+			var count int
+			if err := p.QueryRow(ctx, "SELECT count(*) FROM embeddings").Scan(&count); err != nil {
+				t.Fatalf("%s SELECT sin contexto: %v", name, err)
+			}
+			if count != 0 {
+				t.Fatalf("%s sin app.org_id vio %d filas en embeddings", name, count)
+			}
+		}
+
+		// Cross-tenant orgB -> 0 filas.
+		if err := WithTenantTx(ctx, appPool, orgB.ID, func(ctx context.Context, q *db.Queries) error {
+			keys, err := q.ListExistingEmbeddingKeys(ctx, db.ListExistingEmbeddingKeysParams{
+				OrganizationID: orgA.ID, RepoID: repoA, Model: "fake-hash-768",
+				Dimensions: 768, TaskType: "SEMANTIC_SIMILARITY", ClauseHashes: []string{hashApp},
+			})
+			if err != nil {
+				return err
+			}
+			if len(keys) != 0 {
+				return fmt.Errorf("fuga cross-tenant en embeddings: %d filas", len(keys))
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("cross-tenant orgB: %v", err)
+		}
+
+		// 6. UPDATE, DELETE y TRUNCATE denegados con permission denied para ambos roles.
+		for name, p := range map[string]*pgxpool.Pool{"app": appPool, "worker": workerPool} {
+			for _, stmt := range []string{
+				`UPDATE embeddings SET chunk_text = 'mutado'`,
+				`DELETE FROM embeddings`,
+				`TRUNCATE TABLE embeddings`,
+			} {
+				_, err := p.Exec(ctx, stmt)
+				if err == nil || !strings.Contains(strings.ToLower(err.Error()), "permission denied") {
+					t.Fatalf("%s debía recibir permission denied para %q, obtuve: %v", name, stmt, err)
+				}
+			}
 		}
 	})
 }

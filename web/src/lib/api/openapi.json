@@ -168,10 +168,22 @@
           "message": {
             "type": "string"
           },
+          "related_clause_id": {
+            "type": "string"
+          },
+          "related_doc_key": {
+            "type": "string"
+          },
+          "related_excerpt": {
+            "type": "string"
+          },
           "rule_id": {
             "type": "string"
           },
           "severity": {
+            "type": "string"
+          },
+          "source_excerpt": {
             "type": "string"
           },
           "target_id": {
@@ -3169,6 +3181,148 @@
           "rules_yaml",
           "rules_hash",
           "rules"
+        ],
+        "type": "object"
+      },
+      "SearchHit": {
+        "additionalProperties": false,
+        "properties": {
+          "clause_hash": {
+            "type": "string"
+          },
+          "clause_id": {
+            "type": "string"
+          },
+          "doc_key": {
+            "type": "string"
+          },
+          "fts_rank": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "heading": {
+            "type": "string"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "vector_rank": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "doc_key",
+          "clause_id",
+          "clause_hash",
+          "heading",
+          "snippet",
+          "score"
+        ],
+        "type": "object"
+      },
+      "SearchOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/SearchOutput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commit_hash": {
+            "type": "string"
+          },
+          "indexed_new": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "repo_id": {
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "repo_id",
+          "branch",
+          "commit_hash",
+          "mode",
+          "indexed_new",
+          "total",
+          "results"
+        ],
+        "type": "object"
+      },
+      "SearchRepoRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/SearchRepoRequestBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "branch": {
+            "description": "Rama objetivo (por defecto main).",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "limit": {
+            "description": "Cantidad máxima de resultados (1..20, por defecto 10).",
+            "format": "int64",
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "Modalidad de recuperación: hybrid (por defecto), fts o vector.",
+            "enum": [
+              "hybrid",
+              "fts",
+              "vector"
+            ],
+            "type": "string"
+          },
+          "query": {
+            "description": "Consulta léxica o semántica sobre las cláusulas de la rama.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
         ],
         "type": "object"
       },
@@ -6869,6 +7023,79 @@
         "summary": "Sincronizar rama origen con main (is_pure_sync o 409 MERGE_CONFLICT)",
         "tags": [
           "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/search": {
+      "post": {
+        "operationId": "org-repos-search",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRepoRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchOutput"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Buscar cláusulas mediante motor RAG híbrido (FTS + pgvector exacto + RRF)",
+        "tags": [
+          "Búsqueda"
         ]
       }
     },

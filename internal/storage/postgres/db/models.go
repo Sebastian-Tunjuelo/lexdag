@@ -7,6 +7,7 @@ package db
 import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pgvector/pgvector-go"
 )
 
 type AuditLog struct {
@@ -72,6 +73,21 @@ type CommitDocument struct {
 	RawMarkdown    string
 	TermsJson      []byte
 	ClausesJson    []byte
+}
+
+type Embedding struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+	ClauseHash     string
+	ChunkIndex     int32
+	Model          string
+	Dimensions     int32
+	TaskType       string
+	ChunkText      string
+	FtsVector      interface{}
+	Embedding      *pgvector.Vector
+	CreatedAt      pgtype.Timestamptz
 }
 
 type EvidenceItem struct {
