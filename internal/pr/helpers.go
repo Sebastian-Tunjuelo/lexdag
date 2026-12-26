@@ -411,11 +411,15 @@ func makeComputedCheck(checkType, status string, findings []CheckFinding, summar
 	}
 }
 
-func pendingChecks(reason string) []computedCheck {
-	return []computedCheck{
+func pendingChecks(reason string, includeRAG bool) []computedCheck {
+	out := []computedCheck{
 		makeComputedCheck(CheckDanglingRefs, CheckStatusPending, nil, reason),
 		makeComputedCheck(CheckTermRules, CheckStatusPending, nil, reason),
 	}
+	if includeRAG {
+		out = append(out, makeComputedCheck(CheckRAGContradictions, CheckStatusPending, nil, reason))
+	}
+	return out
 }
 
 func computeDeterministicChecks(merged dag.TreeMergeResult) []computedCheck {
@@ -499,13 +503,12 @@ func upsertChecks(ctx context.Context, q *db.Queries, orgID, repoID, prID uuid.U
 	return out, nil
 }
 
-func buildChecksSnapshot(prID uuid.UUID, headHash, targetHash string, rows []db.PrCheck) PRChecksSnapshot {
+func buildChecksSnapshot(prID uuid.UUID, headHash, targetHash string, rows []db.PrCheck, required []string) PRChecksSnapshot {
 	byType := make(map[string]db.PrCheck, len(rows))
 	for _, r := range rows {
 		byType[r.CheckType] = r
 	}
 
-	required := []string{CheckDanglingRefs, CheckTermRules}
 	allTypesSet := make(map[string]struct{}, len(required)+len(byType))
 	for _, ct := range required {
 		allTypesSet[ct] = struct{}{}
@@ -827,6 +830,7 @@ func buildGateInputsFromState(
 	ineligible map[string]bool,
 	conflicts []dag.TreeConflict,
 	graphErrCode string,
+	requiredChecks []string,
 ) governance.GateEvaluationInput {
 	cits := make([]governance.CitationRecord, 0, len(st.citations))
 	for _, c := range st.citations {
@@ -870,14 +874,14 @@ func buildGateInputsFromState(
 		IneligibleAuthors:   ineligible,
 		MergeConflicts:      conflicts,
 		MergeGraphErrorCode: graphErrCode,
-		RequiredCheckTypes:  []string{CheckDanglingRefs, CheckTermRules},
+		RequiredCheckTypes:  requiredChecks,
 		Checks:              checks,
 	}
 }
 
 func (s *Service) evaluateFromLoaded(ctx context.Context, orgID, repoID uuid.UUID, st loadedPRState) (MergeGatesReport, dag.TreeMergeResult, string, []governance.SubstantiveChange, error) {
 	if st.sourceBranchMissing {
-		rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, nil, nil, nil, "SOURCE_BRANCH_MISSING"))
+		rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, nil, nil, nil, "SOURCE_BRANCH_MISSING", s.requiredCheckTypes()))
 		return MergeGatesReport{
 			PRID:             st.prRow.ID,
 			PRStatus:         st.prRow.Status,
@@ -894,7 +898,7 @@ func (s *Service) evaluateFromLoaded(ctx context.Context, orgID, repoID uuid.UUI
 		if errors.As(lcaErr, &domErr) {
 			code = domErr.Code
 		}
-		rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, nil, nil, nil, code))
+		rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, nil, nil, nil, code, s.requiredCheckTypes()))
 		return MergeGatesReport{
 			PRID:             st.prRow.ID,
 			PRStatus:         st.prRow.Status,
@@ -911,7 +915,7 @@ func (s *Service) evaluateFromLoaded(ctx context.Context, orgID, repoID uuid.UUI
 		if errors.As(eligErr, &govErr) {
 			code = govErr.Code
 		}
-		rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, nil, nil, nil, code))
+		rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, nil, nil, nil, code, s.requiredCheckTypes()))
 		return MergeGatesReport{
 			PRID:             st.prRow.ID,
 			PRStatus:         st.prRow.Status,
@@ -938,7 +942,7 @@ func (s *Service) evaluateFromLoaded(ctx context.Context, orgID, repoID uuid.UUI
 		if errors.As(mergeErr, &domErr) {
 			code = domErr.Code
 		}
-		rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, nil, ineligible, nil, code))
+		rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, nil, ineligible, nil, code, s.requiredCheckTypes()))
 		return MergeGatesReport{
 			PRID:             st.prRow.ID,
 			PRStatus:         st.prRow.Status,
@@ -960,7 +964,7 @@ func (s *Service) evaluateFromLoaded(ctx context.Context, orgID, repoID uuid.UUI
 	}
 	substantive := governance.ExtractSubstantiveChanges(diff)
 
-	rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, substantive, ineligible, mergeRes.Conflicts, ""))
+	rep := governance.EvaluateMergeGates(buildGateInputsFromState(st, substantive, ineligible, mergeRes.Conflicts, "", s.requiredCheckTypes()))
 	return MergeGatesReport{
 		PRID:             st.prRow.ID,
 		PRStatus:         st.prRow.Status,

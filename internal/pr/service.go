@@ -11,6 +11,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/governance"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres/db"
 	"github.com/google/uuid"
@@ -25,6 +26,7 @@ type Service struct {
 	signer      ed25519.PrivateKey
 	serverKeyID string
 	clock       func() time.Time
+	outbox      outbox.Enqueuer
 }
 
 // NewService crea una instancia de Service validando la clave de firma Ed25519 del servidor.
@@ -52,7 +54,15 @@ func NewService(pool *pgxpool.Pool, signer ed25519.PrivateKey, opts ServiceOptio
 		signer:      signer,
 		serverKeyID: serverKeyID,
 		clock:       clock,
+		outbox:      opts.Outbox,
 	}, nil
+}
+
+func (s *Service) requiredCheckTypes() []string {
+	if s.outbox != nil {
+		return []string{CheckDanglingRefs, CheckTermRules, CheckRAGContradictions}
+	}
+	return []string{CheckDanglingRefs, CheckTermRules}
 }
 
 func (s *Service) nowUTC() time.Time {
@@ -147,21 +157,30 @@ func (s *Service) Create(ctx context.Context, orgCtx auth.OrgContext, repoID uui
 		lcaSnap.rules, srcSnap.rules, tgtSnap.rules,
 		lcaSnap.rulesYAML, srcSnap.rulesYAML, tgtSnap.rulesYAML,
 	)
-	var initialChecks []computedCheck
+	var (
+		initialChecks  []computedCheck
+		shouldEnqueue  bool
+	)
+	includeRAG := s.outbox != nil
 	switch {
 	case mergeErr != nil:
-		initialChecks = pendingChecks("verificación pendiente por error en merge 3-way")
+		initialChecks = pendingChecks("verificación pendiente por error en merge 3-way", includeRAG)
 	case mergeRes.HasConflicts():
-		initialChecks = pendingChecks("verificación pendiente por conflictos de fusión")
+		initialChecks = pendingChecks("verificación pendiente por conflictos de fusión", includeRAG)
 	default:
 		initialChecks = computeDeterministicChecks(mergeRes)
+		if includeRAG {
+			initialChecks = append(initialChecks, makeComputedCheck(CheckRAGContradictions, CheckStatusPending, nil, "análisis RAG en cola"))
+			shouldEnqueue = true
+		}
 	}
 
 	now := s.nowUTC()
 	prID := newUUIDv7()
 	var (
-		createdRow     db.PullRequest
-		createdChecks  []CheckSummary
+		createdRow    db.PullRequest
+		createdChecks []CheckSummary
+		shouldNotify  bool
 	)
 	err = postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
 		if _, err := q.LockRepositoryForUpdate(ctx, db.LockRepositoryForUpdateParams{
@@ -200,6 +219,22 @@ func (s *Service) Create(ctx context.Context, orgCtx auth.OrgContext, repoID uui
 		if err != nil {
 			return err
 		}
+		if shouldEnqueue {
+			payload, err := marshalRAGPayload(repoID, prID, sourceHead, targetHead)
+			if err != nil {
+				return err
+			}
+			enqRes, err := s.outbox.EnqueueTx(ctx, q, outbox.EnqueueRequest{
+				OrganizationID: orgCtx.OrganizationID,
+				JobType:        outbox.JobTypePRCheckRAG,
+				DedupeKey:      RAGCheckDedupeKey(prID, sourceHead, targetHead),
+				PayloadJSON:    payload,
+			}, now)
+			if err != nil {
+				return err
+			}
+			shouldNotify = enqRes.Enqueued
+		}
 
 		actorType, actorID, tokenID := auditActorFromOrgCtx(orgCtx)
 		_, err = postgres.AppendAuditLog(ctx, q, orgCtx.OrganizationID, s.signer, now, postgres.AuditInput{
@@ -225,6 +260,9 @@ func (s *Service) Create(ctx context.Context, orgCtx auth.OrgContext, repoID uui
 			return PRDetail{}, errNotFound("repositorio no encontrado")
 		}
 		return PRDetail{}, err
+	}
+	if shouldNotify {
+		s.outbox.Notify()
 	}
 
 	return PRDetail{
@@ -331,7 +369,7 @@ func (s *Service) Get(ctx context.Context, orgCtx auth.OrgContext, repoID, prID 
 	for _, r := range st.reviews {
 		revs = append(revs, mapReviewSummary(r, st.reviewerRoles))
 	}
-	snap := buildChecksSnapshot(prID, st.sourceHead, st.targetHead, st.checks)
+	snap := buildChecksSnapshot(prID, st.sourceHead, st.targetHead, st.checks, s.requiredCheckTypes())
 
 	var gates *MergeGatesReport
 	if st.prRow.Status == StatusOpen {
@@ -757,7 +795,7 @@ func (s *Service) ListChecks(ctx context.Context, orgCtx auth.OrgContext, repoID
 	if err != nil {
 		return PRChecksSnapshot{}, err
 	}
-	return buildChecksSnapshot(prID, st.sourceHead, st.targetHead, st.checks), nil
+	return buildChecksSnapshot(prID, st.sourceHead, st.targetHead, st.checks, s.requiredCheckTypes()), nil
 }
 
 // RetryChecks recomputa y persiste los checks determinísticos para el par vigente (head, target).
@@ -792,20 +830,44 @@ func (s *Service) RetryChecks(ctx context.Context, orgCtx auth.OrgContext, repoI
 		checks       []computedCheck
 		hasConflicts bool
 	)
+	includeRAG := s.outbox != nil
 	switch {
 	case mergeErr != nil:
 		return RetryChecksResult{}, mapDomainError(mergeErr)
 	case mergeRes.HasConflicts():
 		hasConflicts = true
-		checks = pendingChecks("verificación pendiente por conflictos de fusión")
+		checks = pendingChecks("verificación pendiente por conflictos de fusión", includeRAG)
 	default:
 		checks = computeDeterministicChecks(mergeRes)
 	}
 
 	now := s.nowUTC()
-	var persisted []db.PrCheck
+	var (
+		persisted    []db.PrCheck
+		shouldNotify bool
+	)
 	err = postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
-		if _, err := upsertChecks(ctx, q, orgCtx.OrganizationID, repoID, prID, st.sourceHead, st.targetHead, checks, now); err != nil {
+		toUpsert := checks
+		if includeRAG && !hasConflicts {
+			payload, err := marshalRAGPayload(repoID, prID, st.sourceHead, st.targetHead)
+			if err != nil {
+				return err
+			}
+			reqRes, err := s.outbox.RequeueTx(ctx, q, outbox.EnqueueRequest{
+				OrganizationID: orgCtx.OrganizationID,
+				JobType:        outbox.JobTypePRCheckRAG,
+				DedupeKey:      RAGCheckDedupeKey(prID, st.sourceHead, st.targetHead),
+				PayloadJSON:    payload,
+			}, now)
+			if err != nil {
+				return err
+			}
+			if !reqRes.AlreadyRunning {
+				toUpsert = append(append([]computedCheck(nil), checks...), makeComputedCheck(CheckRAGContradictions, CheckStatusPending, nil, "análisis RAG en cola"))
+				shouldNotify = reqRes.Enqueued
+			}
+		}
+		if _, err := upsertChecks(ctx, q, orgCtx.OrganizationID, repoID, prID, st.sourceHead, st.targetHead, toUpsert, now); err != nil {
 			return err
 		}
 		persisted, err = q.ListPRChecksByPair(ctx, db.ListPRChecksByPairParams{
@@ -839,9 +901,12 @@ func (s *Service) RetryChecks(ctx context.Context, orgCtx auth.OrgContext, repoI
 	if err != nil {
 		return RetryChecksResult{}, err
 	}
+	if shouldNotify {
+		s.outbox.Notify()
+	}
 
 	return RetryChecksResult{
-		PRChecksSnapshot:  buildChecksSnapshot(prID, st.sourceHead, st.targetHead, persisted),
+		PRChecksSnapshot:  buildChecksSnapshot(prID, st.sourceHead, st.targetHead, persisted, s.requiredCheckTypes()),
 		HasMergeConflicts: hasConflicts,
 	}, nil
 }

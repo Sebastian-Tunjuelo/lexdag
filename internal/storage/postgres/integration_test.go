@@ -23,6 +23,7 @@ import (
 
 type dbTestEnv struct {
 	appDSN       string
+	workerDSN    string
 	migratorDSN  string
 	superuserDSN string
 }
@@ -31,6 +32,7 @@ func requireDBTestEnv(t *testing.T) dbTestEnv {
 	t.Helper()
 	env := dbTestEnv{
 		appDSN:       strings.TrimSpace(os.Getenv("LEXDAG_TEST_APP_DSN")),
+		workerDSN:    strings.TrimSpace(os.Getenv("LEXDAG_TEST_WORKER_DSN")),
 		migratorDSN:  strings.TrimSpace(os.Getenv("LEXDAG_TEST_MIGRATOR_DSN")),
 		superuserDSN: strings.TrimSpace(os.Getenv("LEXDAG_TEST_SUPERUSER_DSN")),
 	}
@@ -164,6 +166,7 @@ func TestRF2_MigrationsAndCoreSchema(t *testing.T) {
 			"invitations",
 			"memberships",
 			"organizations",
+			"outbox_jobs",
 			"personal_access_tokens",
 			"pr_checks",
 			"pr_citations",
@@ -1298,6 +1301,241 @@ func TestRF2_PullRequestsMigrationsRLSAndGrants(t *testing.T) {
 				t.Fatalf("pr_reviews debía rechazar %s para lexdag_app", stmt)
 			}
 			_ = tx.Rollback(ctx)
+		}
+	})
+}
+
+func TestRF1_Spec13OutboxSchemaWorkerRoleAndRLS(t *testing.T) {
+	env := requireDBTestEnv(t)
+	if env.workerDSN == "" {
+		if os.Getenv("LEXDAG_REQUIRE_DB_TESTS") == "1" {
+			t.Fatal("LEXDAG_REQUIRE_DB_TESTS=1 pero falta LEXDAG_TEST_WORKER_DSN")
+		}
+		t.Skip("omitida prueba de integración SPEC-13: defina LEXDAG_TEST_WORKER_DSN")
+	}
+
+	ctx := context.Background()
+	root := repoRootForDBTests(t)
+	migDir := filepath.Join(root, "internal", "storage", "postgres", "migrations")
+
+	runGoose := func(args ...string) {
+		t.Helper()
+		full := append([]string{"tool", "-modfile", "tools.mod", "goose", "-dir", migDir, "postgres", env.migratorDSN}, args...)
+		cmd := exec.Command("go", full...)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("goose %v falló: %v\n%s", args, err, string(out))
+		}
+	}
+
+	t.Run("RF-1: Migraciones 0010-0011 up/down/up, CHECK de estados outbox_jobs, privilegios mínimos y RLS de lexdag_worker", func(t *testing.T) {
+		runGoose("up")
+		runGoose("down-to", "9")
+		runGoose("up")
+
+		appPool, err := NewPool(ctx, PoolConfig{DSN: env.appDSN, SimpleProtocol: true})
+		if err != nil {
+			t.Fatalf("NewPool(app): %v", err)
+		}
+		defer appPool.Close()
+
+		workerPool, err := NewPool(ctx, PoolConfig{DSN: env.workerDSN, MaxConns: 4, SimpleProtocol: true})
+		if err != nil {
+			t.Fatalf("NewPool(worker): %v", err)
+		}
+		defer workerPool.Close()
+
+		if err := VerifyRoleSafety(ctx, workerPool); err != nil {
+			t.Fatalf("VerifyRoleSafety(lexdag_worker) debía pasar: %v", err)
+		}
+
+		store := NewPreTenantStore(appPool)
+		orgA, err := store.CreateOrganization(ctx, db.CreateOrganizationParams{
+			ID: uuid.New(), Slug: "obx-rf1-a-" + uuid.NewString()[:8], Name: "OBX Org A",
+		})
+		if err != nil {
+			t.Fatalf("CreateOrganization A: %v", err)
+		}
+		orgB, err := store.CreateOrganization(ctx, db.CreateOrganizationParams{
+			ID: uuid.New(), Slug: "obx-rf1-b-" + uuid.NewString()[:8], Name: "OBX Org B",
+		})
+		if err != nil {
+			t.Fatalf("CreateOrganization B: %v", err)
+		}
+
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		email := "obx-rf1-" + uuid.NewString()[:8] + "@ejemplo.test"
+		pw := "hash"
+		user, err := store.CreateUser(ctx, db.CreateUserParams{
+			ID: uuid.New(), Email: &email, DisplayName: "OBX User", PasswordHash: &pw, IsActive: true,
+		})
+		if err != nil {
+			t.Fatalf("CreateUser: %v", err)
+		}
+		kp, err := dag.GenerateKeyPair(nil)
+		if err != nil {
+			t.Fatalf("GenerateKeyPair: %v", err)
+		}
+		if _, err := store.RegisterServerKey(ctx, kp.KeyID, kp.PublicKey, "obx-rf1", now); err != nil {
+			t.Fatalf("RegisterServerKey: %v", err)
+		}
+
+		// 1. CHECKs de máquina de estados en outbox_jobs.
+		badInserts := []struct {
+			name string
+			sql  string
+		}{
+			{
+				name: "pending con attempt_count == max_attempts",
+				sql:  `INSERT INTO outbox_jobs (id, organization_id, job_type, dedupe_key, payload_json, status, attempt_count, max_attempts) VALUES (gen_random_uuid(), $1, 'pr_check_rag', 'bad-1', '{}'::jsonb, 'pending', 5, 5)`,
+			},
+			{
+				name: "processing sin locked_by",
+				sql:  `INSERT INTO outbox_jobs (id, organization_id, job_type, dedupe_key, payload_json, status, attempt_count, max_attempts, lease_expires_at) VALUES (gen_random_uuid(), $1, 'pr_check_rag', 'bad-2', '{}'::jsonb, 'processing', 1, 5, now() + interval '1 minute')`,
+			},
+			{
+				name: "processing con attempt_count 0",
+				sql:  `INSERT INTO outbox_jobs (id, organization_id, job_type, dedupe_key, payload_json, status, attempt_count, max_attempts, locked_by, lease_expires_at) VALUES (gen_random_uuid(), $1, 'pr_check_rag', 'bad-3', '{}'::jsonb, 'processing', 0, 5, 'w1', now() + interval '1 minute')`,
+			},
+			{
+				name: "completed sin completed_at",
+				sql:  `INSERT INTO outbox_jobs (id, organization_id, job_type, dedupe_key, payload_json, status, attempt_count, max_attempts) VALUES (gen_random_uuid(), $1, 'pr_check_rag', 'bad-4', '{}'::jsonb, 'completed', 1, 5)`,
+			},
+			{
+				name: "dead_letter sin dead_lettered_at",
+				sql:  `INSERT INTO outbox_jobs (id, organization_id, job_type, dedupe_key, payload_json, status, attempt_count, max_attempts) VALUES (gen_random_uuid(), $1, 'pr_check_rag', 'bad-5', '{}'::jsonb, 'dead_letter', 5, 5)`,
+			},
+			{
+				name: "job_type no permitido",
+				sql:  `INSERT INTO outbox_jobs (id, organization_id, job_type, dedupe_key, payload_json, status) VALUES (gen_random_uuid(), $1, 'unknown_job', 'bad-6', '{}'::jsonb, 'pending')`,
+			},
+			{
+				name: "payload_json no objeto",
+				sql:  `INSERT INTO outbox_jobs (id, organization_id, job_type, dedupe_key, payload_json, status) VALUES (gen_random_uuid(), $1, 'pr_check_rag', 'bad-7', '[]'::jsonb, 'pending')`,
+			},
+		}
+		for _, tc := range badInserts {
+			if _, err := appPool.Exec(ctx, tc.sql, orgA.ID); err == nil {
+				t.Fatalf("CHECK debía rechazar: %s", tc.name)
+			}
+		}
+
+		// 2. lexdag_app no puede DELETE en outbox_jobs.
+		if _, err := appPool.Exec(ctx, `DELETE FROM outbox_jobs WHERE organization_id = $1`, orgA.ID); err == nil {
+			t.Fatal("lexdag_app no debe tener DELETE sobre outbox_jobs")
+		}
+
+		// 3. lexdag_worker no puede INSERT, DELETE ni TRUNCATE en outbox_jobs.
+		for _, stmt := range []string{
+			`INSERT INTO outbox_jobs (id, organization_id, job_type, dedupe_key, payload_json, status) VALUES (gen_random_uuid(), $1, 'pr_check_rag', 'worker-ins', '{}'::jsonb, 'pending')`,
+			`DELETE FROM outbox_jobs WHERE organization_id = $1`,
+			`TRUNCATE TABLE outbox_jobs`,
+		} {
+			var err error
+			if strings.Contains(stmt, "$1") {
+				_, err = workerPool.Exec(ctx, stmt, orgA.ID)
+			} else {
+				_, err = workerPool.Exec(ctx, stmt)
+			}
+			if err == nil {
+				t.Fatalf("lexdag_worker no debe tener permiso para: %s", stmt)
+			}
+		}
+
+		// 4. lexdag_worker recibe permission denied en las 9 tablas sensibles.
+		for _, tbl := range []string{
+			"users",
+			"sessions",
+			"personal_access_tokens",
+			"invitations",
+			"user_keys",
+			"server_keys",
+			"evidence_items",
+			"pr_citations",
+			"pr_reviews",
+		} {
+			var dummy int
+			err := workerPool.QueryRow(ctx, "SELECT 1 FROM "+tbl+" LIMIT 1").Scan(&dummy)
+			if err == nil || !strings.Contains(strings.ToLower(err.Error()), "permission denied") {
+				t.Fatalf("lexdag_worker debía recibir permission denied en %s, obtuve: %v", tbl, err)
+			}
+		}
+
+		// 5. lexdag_worker no puede mutar repos/branches/commits/commit_documents/pull_requests/audit_logs ni borrar pr_checks.
+		for _, stmt := range []string{
+			`UPDATE repositories SET name = 'x'`,
+			`DELETE FROM pull_requests`,
+			`DELETE FROM pr_checks`,
+			`UPDATE audit_logs SET action = 'x'`,
+			`DELETE FROM audit_logs`,
+			`TRUNCATE TABLE audit_logs`,
+		} {
+			if _, err := workerPool.Exec(ctx, stmt); err == nil {
+				t.Fatalf("lexdag_worker no debe tener permiso para: %s", stmt)
+			}
+		}
+
+		// 6. FORCE RLS para lexdag_worker: sin contexto -> 0 filas; cross-tenant orgB -> 0 filas.
+		repoA := uuid.New()
+		if err := WithTenantTx(ctx, appPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			if _, err := q.CreateRepository(ctx, db.CreateRepositoryParams{
+				ID: repoA, OrganizationID: orgA.ID, Slug: "obx-repo-" + uuid.NewString()[:8],
+				Name: "Repo OBX", CreatedBy: user.ID, CreatedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); err != nil {
+				return err
+			}
+			_, err := AppendAuditLog(ctx, q, orgA.ID, kp.PrivateKey, now, AuditInput{
+				ActorType: "system", Action: "outbox.test_seed", ResourceType: "repository", ResourceID: repoA.String(),
+			})
+			return err
+		}); err != nil {
+			t.Fatalf("seed orgA: %v", err)
+		}
+
+		for _, tbl := range []string{"repositories", "branches", "commits", "commit_documents", "pull_requests", "pr_checks", "audit_logs"} {
+			var count int
+			if err := workerPool.QueryRow(ctx, "SELECT count(*) FROM "+tbl).Scan(&count); err != nil {
+				t.Fatalf("lexdag_worker SELECT sin contexto en %s: %v", tbl, err)
+			}
+			if count != 0 {
+				t.Fatalf("lexdag_worker sin app.org_id vio %d filas en %s", count, tbl)
+			}
+		}
+
+		if err := WithTenantTx(ctx, workerPool, orgB.ID, func(ctx context.Context, q *db.Queries) error {
+			if _, err := q.GetRepositoryByOrgAndID(ctx, db.GetRepositoryByOrgAndIDParams{
+				OrganizationID: orgA.ID, ID: repoA,
+			}); !errors.Is(MapError(err), ErrNotFound) {
+				return fmt.Errorf("fuga cross-tenant de lexdag_worker en repositories: %w", err)
+			}
+			logs, err := q.ListAuditLogsByOrg(ctx, orgA.ID)
+			if err != nil {
+				return err
+			}
+			if len(logs) != 0 {
+				return fmt.Errorf("fuga cross-tenant de lexdag_worker en audit_logs: %d", len(logs))
+			}
+			return nil
+		}); err != nil {
+			t.Fatalf("aislamiento RLS worker orgB: %v", err)
+		}
+
+		// lexdag_worker sí puede leer orgA e insertar en audit_logs con actor_type='system'.
+		if err := WithTenantTx(ctx, workerPool, orgA.ID, func(ctx context.Context, q *db.Queries) error {
+			if _, err := q.GetRepositoryByOrgAndID(ctx, db.GetRepositoryByOrgAndIDParams{
+				OrganizationID: orgA.ID, ID: repoA,
+			}); err != nil {
+				return err
+			}
+			_, err := AppendAuditLog(ctx, q, orgA.ID, kp.PrivateKey, now.Add(time.Second), AuditInput{
+				ActorType: "system", Action: "outbox.worker_audit_ok", ResourceType: "repository", ResourceID: repoA.String(),
+			})
+			return err
+		}); err != nil {
+			t.Fatalf("lexdag_worker debía poder leer orgA e insertar audit_logs: %v", err)
+		}
+		if err := VerifyOrgAuditChain(ctx, appPool, orgA.ID); err != nil {
+			t.Fatalf("VerifyOrgAuditChain(orgA) tras insert de worker: %v", err)
 		}
 	})
 }

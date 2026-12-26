@@ -66,6 +66,7 @@ jobs:
       LEXDAG_TEST_SUPERUSER_DSN: postgres://postgres:lexdag_dev_postgres_password@localhost:5432/lexdag?sslmode=disable
       LEXDAG_TEST_MIGRATOR_DSN: postgres://lexdag_migrator:lexdag_dev_migrator_password@localhost:5432/lexdag?sslmode=disable
       LEXDAG_TEST_APP_DSN: postgres://lexdag_app:lexdag_dev_app_password@localhost:5432/lexdag?sslmode=disable
+      LEXDAG_TEST_WORKER_DSN: postgres://lexdag_worker:lexdag_dev_worker_password@localhost:5432/lexdag?sslmode=disable
       LEXDAG_TEST_S3_ENDPOINT: http://localhost:9000
       LEXDAG_TEST_S3_REGION: us-east-1
       LEXDAG_TEST_S3_BUCKET: lexdag-evidence-test
@@ -107,7 +108,7 @@ jobs:
         run: go tool -modfile tools.mod goose -dir internal/storage/postgres/migrations postgres "$LEXDAG_TEST_MIGRATOR_DSN" up
 
       - name: Pruebas de integración PostgreSQL y MinIO con -race
-        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
 
   web:
     name: UI Web (OpenAPI no-drift, typecheck, Vitest y build)

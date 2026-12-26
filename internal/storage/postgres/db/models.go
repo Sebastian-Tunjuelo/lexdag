@@ -124,6 +124,26 @@ type Organization struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type OutboxJob struct {
+	ID              uuid.UUID
+	OrganizationID  uuid.UUID
+	JobType         string
+	DedupeKey       string
+	PayloadJson     []byte
+	Status          string
+	AttemptCount    int32
+	MaxAttempts     int32
+	RunAfter        pgtype.Timestamptz
+	LockedBy        *string
+	LeaseExpiresAt  pgtype.Timestamptz
+	LastErrorCode   string
+	LastErrorDetail string
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	CompletedAt     pgtype.Timestamptz
+	DeadLetteredAt  pgtype.Timestamptz
+}
+
 type PersonalAccessToken struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID

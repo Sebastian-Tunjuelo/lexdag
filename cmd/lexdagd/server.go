@@ -15,6 +15,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/repo"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/blobs"
@@ -28,6 +29,9 @@ const (
 	httpIdleTimeout       = 60 * time.Second
 	httpMaxHeaderBytes    = 1 << 20
 	shutdownTimeout       = 10 * time.Second
+	workerPoolMaxConns    = 4
+	workerPoolIdleTime    = 4 * time.Minute
+	workerPoolLifetime    = 30 * time.Minute
 )
 
 // EnsureServerKey garantiza que la clave pública correspondiente a priv exista activa en server_keys.
@@ -88,6 +92,23 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		return err
 	}
 
+	workerDBPool, err := postgres.NewPool(ctx, postgres.PoolConfig{
+		DSN:             cfg.WorkerDSN,
+		MaxConns:        workerPoolMaxConns,
+		MinConns:        0,
+		MaxConnIdleTime: workerPoolIdleTime,
+		MaxConnLifetime: workerPoolLifetime,
+		SimpleProtocol:  cfg.DBSimpleProtocol,
+	})
+	if err != nil {
+		return err
+	}
+	defer workerDBPool.Close()
+
+	if err := postgres.VerifyRoleSafety(ctx, workerDBPool); err != nil {
+		return err
+	}
+
 	keyID, err := EnsureServerKey(ctx, postgres.NewPreTenantStore(pool), cfg.SigningKey, time.Now().UTC())
 	if err != nil {
 		return err
@@ -130,7 +151,25 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		return err
 	}
 
-	prSvc, err := pr.NewService(pool, cfg.SigningKey, pr.ServiceOptions{})
+	workerPool, err := outbox.NewWorkerPool(workerDBPool, cfg.SigningKey, outbox.WorkerConfig{
+		Concurrency: cfg.OutboxConcurrency,
+		LeaseTTL:    cfg.OutboxLeaseTTL,
+		Logger:      logger,
+	})
+	if err != nil {
+		return err
+	}
+	ragHandler, err := pr.NewPRCheckRAGHandler(pr.NoopRAGAnalyzer{})
+	if err != nil {
+		return err
+	}
+	if err := workerPool.RegisterHandler(outbox.JobTypePRCheckRAG, ragHandler); err != nil {
+		return err
+	}
+
+	prSvc, err := pr.NewService(pool, cfg.SigningKey, pr.ServiceOptions{
+		Outbox: outbox.NewEnqueuer(workerPool),
+	})
 	if err != nil {
 		return err
 	}
@@ -164,6 +203,12 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		MaxHeaderBytes:    httpMaxHeaderBytes,
 	}
 
+	workerCtx, cancelWorker := context.WithCancel(context.Background())
+	workerDoneCh := make(chan error, 1)
+	go func() {
+		workerDoneCh <- workerPool.Run(workerCtx)
+	}()
+
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("lexdagd escuchando", slog.String("addr", ln.Addr().String()))
@@ -179,14 +224,25 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 
 	select {
 	case serveErr := <-errCh:
+		cancelWorker()
+		if workerErr := <-workerDoneCh; workerErr != nil {
+			logger.Error("lexdagd: error al detener outbox worker", slog.String("error", workerErr.Error()))
+		}
 		return serveErr
 	case <-ctx.Done():
 		logger.Info("iniciando apagado ordenado de lexdagd")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
-		if shutErr := httpSrv.Shutdown(shutdownCtx); shutErr != nil {
+		shutErr := httpSrv.Shutdown(shutdownCtx)
+		cancelWorker()
+		workerErr := <-workerDoneCh
+		httpErr := <-errCh
+		if shutErr != nil {
 			return fmt.Errorf("lexdagd: error en shutdown ordenado: %w", shutErr)
 		}
-		return <-errCh
+		if workerErr != nil {
+			return fmt.Errorf("lexdagd: error en shutdown de outbox worker: %w", workerErr)
+		}
+		return httpErr
 	}
 }

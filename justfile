@@ -3,6 +3,7 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 migrations_dir := "internal/storage/postgres/migrations"
 migrator_dsn := env_var_or_default("LEXDAG_MIGRATOR_DSN", "postgres://lexdag_migrator:lexdag_dev_migrator_password@localhost:5432/lexdag?sslmode=disable")
 app_dsn := env_var_or_default("LEXDAG_APP_DSN", "postgres://lexdag_app:lexdag_dev_app_password@localhost:5432/lexdag?sslmode=disable")
+worker_dsn := env_var_or_default("LEXDAG_WORKER_DSN", "postgres://lexdag_worker:lexdag_dev_worker_password@localhost:5432/lexdag?sslmode=disable")
 superuser_dsn := env_var_or_default("LEXDAG_SUPERUSER_DSN", "postgres://postgres:lexdag_dev_postgres_password@localhost:5432/lexdag?sslmode=disable")
 s3_endpoint := env_var_or_default("LEXDAG_S3_ENDPOINT", "http://localhost:9000")
 s3_region := env_var_or_default("LEXDAG_S3_REGION", "us-east-1")
@@ -82,11 +83,11 @@ sqlc-vet:
 # Ejecuta pruebas de integración contra PostgreSQL 17 y MinIO reales
 [windows]
 test-integration:
-    $env:LEXDAG_REQUIRE_DB_TESTS = "1"; $env:LEXDAG_REQUIRE_S3_TESTS = "1"; $env:LEXDAG_TEST_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_TEST_MIGRATOR_DSN = "{{migrator_dsn}}"; $env:LEXDAG_TEST_SUPERUSER_DSN = "{{superuser_dsn}}"; $env:LEXDAG_TEST_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_TEST_S3_REGION = "{{s3_region}}"; $env:LEXDAG_TEST_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_TEST_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_TEST_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+    $env:LEXDAG_REQUIRE_DB_TESTS = "1"; $env:LEXDAG_REQUIRE_S3_TESTS = "1"; $env:LEXDAG_TEST_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_TEST_WORKER_DSN = "{{worker_dsn}}"; $env:LEXDAG_TEST_MIGRATOR_DSN = "{{migrator_dsn}}"; $env:LEXDAG_TEST_SUPERUSER_DSN = "{{superuser_dsn}}"; $env:LEXDAG_TEST_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_TEST_S3_REGION = "{{s3_region}}"; $env:LEXDAG_TEST_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_TEST_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_TEST_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
 
 [unix]
 test-integration:
-    LEXDAG_REQUIRE_DB_TESTS=1 LEXDAG_REQUIRE_S3_TESTS=1 LEXDAG_TEST_APP_DSN="{{app_dsn}}" LEXDAG_TEST_MIGRATOR_DSN="{{migrator_dsn}}" LEXDAG_TEST_SUPERUSER_DSN="{{superuser_dsn}}" LEXDAG_TEST_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_TEST_S3_REGION="{{s3_region}}" LEXDAG_TEST_S3_BUCKET="{{s3_bucket}}" LEXDAG_TEST_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_TEST_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+    LEXDAG_REQUIRE_DB_TESTS=1 LEXDAG_REQUIRE_S3_TESTS=1 LEXDAG_TEST_APP_DSN="{{app_dsn}}" LEXDAG_TEST_WORKER_DSN="{{worker_dsn}}" LEXDAG_TEST_MIGRATOR_DSN="{{migrator_dsn}}" LEXDAG_TEST_SUPERUSER_DSN="{{superuser_dsn}}" LEXDAG_TEST_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_TEST_S3_REGION="{{s3_region}}" LEXDAG_TEST_S3_BUCKET="{{s3_bucket}}" LEXDAG_TEST_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_TEST_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
 
 # Ejecuta el pipeline local completo equivalente a CI
 ci: check-spec check-guardrails sqlc-vet lint test vuln

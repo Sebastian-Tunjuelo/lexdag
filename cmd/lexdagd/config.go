@@ -14,6 +14,7 @@ import (
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/blobs"
 )
 
@@ -25,12 +26,16 @@ const (
 	defaultArgon2MaxConcurrent  = 2
 	maxAllowedArgon2Concurrency = 8
 	defaultS3Region             = "us-east-1"
+	maxAllowedOutboxConcurrency = 8
+	minOutboxLeaseTTL           = 15 * time.Second
+	maxOutboxLeaseTTL           = 15 * time.Minute
 )
 
 // Config contiene la configuración validada al arranque de lexdagd.
 type Config struct {
 	ListenAddr          string
 	AppDSN              string
+	WorkerDSN           string
 	DBSimpleProtocol    bool
 	SigningKey          ed25519.PrivateKey
 	AllowedOrigins      []string
@@ -42,9 +47,11 @@ type Config struct {
 	EnableDocs          bool
 	S3                  blobs.S3Config
 	MaxEvidenceBytes    int64
+	OutboxConcurrency   int
+	OutboxLeaseTTL      time.Duration
 }
 
-// LoadConfig lee y valida de forma fail-fast las variables de entorno de SPEC-07 y SPEC-09 §5.4.
+// LoadConfig lee y valida de forma fail-fast las variables de entorno de SPEC-07, SPEC-09 §5.4 y SPEC-13 §5.3.
 func LoadConfig(getenv func(string) string) (Config, error) {
 	if getenv == nil {
 		return Config{}, errors.New("lexdagd: función getenv nula")
@@ -53,6 +60,11 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	appDSN := strings.TrimSpace(getenv("LEXDAG_APP_DSN"))
 	if appDSN == "" {
 		return Config{}, errors.New("lexdagd: LEXDAG_APP_DSN es obligatoria")
+	}
+
+	workerDSN := strings.TrimSpace(getenv("LEXDAG_WORKER_DSN"))
+	if workerDSN == "" {
+		return Config{}, errors.New("lexdagd: LEXDAG_WORKER_DSN es obligatoria")
 	}
 
 	rawSigningKey := strings.TrimSpace(getenv("LEXDAG_SIGNING_KEY"))
@@ -135,9 +147,28 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		maxEvidenceBytes = n
 	}
 
+	outboxConcurrency := outbox.DefaultConcurrency
+	if rawOutboxConc := strings.TrimSpace(getenv("LEXDAG_OUTBOX_CONCURRENCY")); rawOutboxConc != "" {
+		n, err := strconv.Atoi(rawOutboxConc)
+		if err != nil || n < 1 || n > maxAllowedOutboxConcurrency {
+			return Config{}, fmt.Errorf("lexdagd: LEXDAG_OUTBOX_CONCURRENCY (%q) debe ser un entero entre 1 y %d", rawOutboxConc, maxAllowedOutboxConcurrency)
+		}
+		outboxConcurrency = n
+	}
+
+	outboxLeaseTTL := outbox.DefaultLeaseTTL
+	if rawLease := strings.TrimSpace(getenv("LEXDAG_OUTBOX_LEASE_TTL")); rawLease != "" {
+		d, err := time.ParseDuration(rawLease)
+		if err != nil || d < minOutboxLeaseTTL || d > maxOutboxLeaseTTL {
+			return Config{}, fmt.Errorf("lexdagd: LEXDAG_OUTBOX_LEASE_TTL (%q) debe ser una duración entre %s y %s", rawLease, minOutboxLeaseTTL, maxOutboxLeaseTTL)
+		}
+		outboxLeaseTTL = d
+	}
+
 	return Config{
 		ListenAddr:          listenAddr,
 		AppDSN:              appDSN,
+		WorkerDSN:           workerDSN,
 		DBSimpleProtocol:    simpleProtocol,
 		SigningKey:          signingKey,
 		AllowedOrigins:      allowedOrigins,
@@ -149,6 +180,8 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		EnableDocs:          enableDocs,
 		S3:                  s3Cfg,
 		MaxEvidenceBytes:    maxEvidenceBytes,
+		OutboxConcurrency:   outboxConcurrency,
+		OutboxLeaseTTL:      outboxLeaseTTL,
 	}, nil
 }
 

@@ -5,6 +5,7 @@ import (
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/governance"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/google/uuid"
 )
 
@@ -15,8 +16,9 @@ const (
 	StatusMerged = "merged"
 	StatusClosed = "closed"
 
-	CheckDanglingRefs = "dangling_refs"
-	CheckTermRules    = "term_rules"
+	CheckDanglingRefs      = "dangling_refs"
+	CheckTermRules         = "term_rules"
+	CheckRAGContradictions = "rag_contradictions"
 
 	CheckStatusPending = "pending"
 	CheckStatusRunning = "running"
@@ -49,7 +51,8 @@ const (
 
 // ServiceOptions configura dependencias opcionales de pr.Service.
 type ServiceOptions struct {
-	Clock func() time.Time
+	Clock  func() time.Time
+	Outbox outbox.Enqueuer // nil en pruebas unitarias v0.2; siempre activo en lexdagd
 }
 
 // CreatePRInput define los parámetros para abrir un Pull Request hacia main.

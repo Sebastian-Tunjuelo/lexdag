@@ -18,3 +18,4 @@
 | [`SPEC-10`](./SPEC-10-prs-conflictos-sync-y-merge-gates.md) | Propuestas de Cambio (PRs), Sincronización con Conflictos y 4 Compuertas de Fusión (Merge Gates) con CAS | **Implementada** | `v0.2` — Etapa 10 | `ENG-100`, `ENG-101`, `ENG-102`, `ENG-103` |
 | [`SPEC-11`](./SPEC-11-cli-remota.md) | CLI Remota (`lexdag` ↔ `lexdagd`) | **Implementada** | `v0.2` — Etapa 11 | `ENG-110`, `ENG-111`, `ENG-112`, `ENG-113` |
 | [`SPEC-12`](./SPEC-12-ui-web-minima-gobernanza-hitl.md) | UI Web Mínima de Gobernanza HITL (*Warm Paper* Base) | **Implementada** | `v0.2` — Etapa 12 | `ENG-120`, `ENG-121`, `ENG-122`, `ENG-123` |
+| [`SPEC-13`](./SPEC-13-outbox-transaccional-y-worker-pool.md) | Outbox Transaccional y Worker Pool Resiliente | **Implementada** | `v0.3` — Etapa 13 | `ENG-130`, `ENG-131`, `ENG-132`, `ENG-133` |

@@ -17,6 +17,7 @@ import (
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/blobs"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
 )
@@ -52,12 +53,13 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 
 	t.Run("RF-7: LoadConfig falla cerrado si faltan variables obligatorias", func(t *testing.T) {
 		base := map[string]string{
-			"LEXDAG_APP_DSN":             "postgres://lexdag_app:pass@localhost:5432/lexdag?sslmode=disable",
-			"LEXDAG_SIGNING_KEY":         hexSeed,
-			"LEXDAG_ALLOWED_ORIGINS":     "http://localhost:5173",
-			"LEXDAG_S3_ENDPOINT":         "http://localhost:9000",
-			"LEXDAG_S3_BUCKET":           "lexdag-evidence-test",
-			"LEXDAG_S3_ACCESS_KEY_ID":    "minio_test_key",
+			"LEXDAG_APP_DSN":              "postgres://lexdag_app:pass@localhost:5432/lexdag?sslmode=disable",
+			"LEXDAG_WORKER_DSN":           "postgres://lexdag_worker:pass@localhost:5432/lexdag?sslmode=disable",
+			"LEXDAG_SIGNING_KEY":          hexSeed,
+			"LEXDAG_ALLOWED_ORIGINS":      "http://localhost:5173",
+			"LEXDAG_S3_ENDPOINT":          "http://localhost:9000",
+			"LEXDAG_S3_BUCKET":            "lexdag-evidence-test",
+			"LEXDAG_S3_ACCESS_KEY_ID":     "minio_test_key",
 			"LEXDAG_S3_SECRET_ACCESS_KEY": "minio_test_secret_no_filtrar",
 		}
 		getenv := func(m map[string]string) func(string) string {
@@ -74,9 +76,13 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 		if cfg.MaxEvidenceBytes != evidence.DefaultMaxEvidenceBytes || cfg.S3.Region != "us-east-1" || !cfg.S3.UsePathStyle || cfg.S3.AutoCreateBucket {
 			t.Fatalf("defaults S3 inesperados: max=%d s3=%+v", cfg.MaxEvidenceBytes, cfg.S3)
 		}
+		if cfg.OutboxConcurrency != outbox.DefaultConcurrency || cfg.OutboxLeaseTTL != outbox.DefaultLeaseTTL {
+			t.Fatalf("defaults outbox inesperados: conc=%d lease=%s", cfg.OutboxConcurrency, cfg.OutboxLeaseTTL)
+		}
 
 		for _, required := range []string{
 			"LEXDAG_APP_DSN",
+			"LEXDAG_WORKER_DSN",
 			"LEXDAG_SIGNING_KEY",
 			"LEXDAG_ALLOWED_ORIGINS",
 			"LEXDAG_S3_ENDPOINT",
@@ -103,17 +109,32 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 		if _, err := LoadConfig(getenv(badMax)); err == nil {
 			t.Fatal("LoadConfig debía rechazar LEXDAG_MAX_EVIDENCE_BYTES < 1 KiB")
 		}
+
+		badOutbox := make(map[string]string, len(base))
+		for k, v := range base {
+			badOutbox[k] = v
+		}
+		badOutbox["LEXDAG_OUTBOX_CONCURRENCY"] = "99"
+		if _, err := LoadConfig(getenv(badOutbox)); err == nil {
+			t.Fatal("LoadConfig debía rechazar LEXDAG_OUTBOX_CONCURRENCY > 8")
+		}
+		badOutbox["LEXDAG_OUTBOX_CONCURRENCY"] = "2"
+		badOutbox["LEXDAG_OUTBOX_LEASE_TTL"] = "5s"
+		if _, err := LoadConfig(getenv(badOutbox)); err == nil {
+			t.Fatal("LoadConfig debía rechazar LEXDAG_OUTBOX_LEASE_TTL < 15s")
+		}
 	})
 }
 
 func TestRF7_ServerStartupShutdownAndEnsureServerKey(t *testing.T) {
 	appDSN := strings.TrimSpace(os.Getenv("LEXDAG_TEST_APP_DSN"))
+	workerDSN := strings.TrimSpace(os.Getenv("LEXDAG_TEST_WORKER_DSN"))
 	require := os.Getenv("LEXDAG_REQUIRE_DB_TESTS") == "1"
-	if appDSN == "" {
+	if appDSN == "" || workerDSN == "" {
 		if require {
-			t.Fatal("LEXDAG_REQUIRE_DB_TESTS=1 pero falta LEXDAG_TEST_APP_DSN")
+			t.Fatal("LEXDAG_REQUIRE_DB_TESTS=1 pero faltan LEXDAG_TEST_APP_DSN o LEXDAG_TEST_WORKER_DSN")
 		}
-		t.Skip("omitida prueba de integración lexdagd: defina LEXDAG_TEST_APP_DSN")
+		t.Skip("omitida prueba de integración lexdagd: defina LEXDAG_TEST_APP_DSN y LEXDAG_TEST_WORKER_DSN")
 	}
 
 	t.Run("RF-7: EnsureServerKey registra clave nueva, rechaza clave revocada y Run soporta shutdown ordenado", func(t *testing.T) {
@@ -151,6 +172,7 @@ func TestRF7_ServerStartupShutdownAndEnsureServerKey(t *testing.T) {
 			doneCh <- Run(runCtx, Config{
 				ListenAddr:          "127.0.0.1:0",
 				AppDSN:              appDSN,
+				WorkerDSN:           workerDSN,
 				SigningKey:          kp.PrivateKey,
 				AllowedOrigins:      []string{"http://localhost:5173"},
 				CookieSecure:        false,
@@ -166,7 +188,9 @@ func TestRF7_ServerStartupShutdownAndEnsureServerKey(t *testing.T) {
 					UsePathStyle:     true,
 					AutoCreateBucket: false,
 				},
-				MaxEvidenceBytes: evidence.DefaultMaxEvidenceBytes,
+				MaxEvidenceBytes:  evidence.DefaultMaxEvidenceBytes,
+				OutboxConcurrency: outbox.DefaultConcurrency,
+				OutboxLeaseTTL:    outbox.DefaultLeaseTTL,
 			}, logger, func(addr string) {
 				readyCh <- addr
 			})

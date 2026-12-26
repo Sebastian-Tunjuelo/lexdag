@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-25.** **Hitos `v0.1` (`SPEC-01..SPEC-05`) y `v0.2` (`SPEC-06..SPEC-12`) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. **`ADR-0001..ADR-0004` en estado `accepted`.** Siguiente paso: redactar y revisar **`SPEC-13`** (inicio del hito `v0.3`: Outbox resiliente).
+**Corte del 2026-12-25.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`) y `SPEC-13` (`v0.3` — Etapa 13) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. **`ADR-0001..ADR-0004` en estado `accepted`; `ADR-0005` en estado `proposed`.** Siguiente paso: redactar y aprobar **`SPEC-14`** (RAG híbrido + detección asistida de contradicciones).
 
 ## Reglas del tablero
 
@@ -15,7 +15,7 @@
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Ninguna tarea `En curso` (`v0.2` completado; siguiente: `SPEC-13`) |
+| *(vacío)* | — | — | Ninguna tarea `En curso` (`SPEC-13` completada; siguiente: `SPEC-14`) |
 
 ---
 
@@ -29,7 +29,7 @@ Ninguna tarea bloqueada.
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| SPEC-13 | Redacción y revisión humana de `SPEC-13` (Outbox resiliente `SKIP LOCKED` + despertar en memoria) | `SPEC-12` | Pendiente de redacción JIT (`v0.3` — Etapa 13) |
+| *(vacío)* | — | — | Siguiente spec: redactar y aprobar `SPEC-14` (`v0.3` — Etapa 14) |
 
 ---
 
@@ -102,3 +102,8 @@ Ninguna tarea bloqueada.
 | ENG-121 | Cliente HTTP tipado `openapi-fetch` (`credentials: include`, `X-LexDAG-CSRF: 1`, RFC 9457, `onUnauthorized`), `url-state`, `LoginView`, `TopBar` y `PRListPanel` (`RF-2`, `RF-3`) | 2026-12-25 |
 | ENG-122 | `MergeGatesBar` *fail-closed*, `PRDiffTab` (fuente única Go + `<del>`/`<ins>` + `/parse` solo en `preamble_changed`), `PRCitationsTab`, `PRChecksTab`, `PRGovernanceTab` (HITL + `AlertDialog` CAS) y `PRDetailView` con `sync` y polling condicional (`RF-4`, `RF-5`, `RF-6`) | 2026-12-25 |
 | ENG-123 | Suite `Vitest` `RF-2..RF-6` (11/11 PASS), `justfile` (`web-*`), job CI `web`, verificación E2E HITL real en `http://localhost:5173` (PR #1 aprobado y fusionado en `main`), `ADR-0003`/`ADR-0004` → `accepted` y cierre atómico de `v0.2` (`RF-7`) | 2026-12-25 |
+| SPEC-13 | Aprobación humana de `SPEC-13` (Outbox Transaccional y Worker Pool Resiliente, `ADR-0005` `proposed` y sus 4 concreciones) | 2026-12-25 |
+| ENG-130 | Rol `lexdag_worker`, migraciones `0010..0011` (`outbox_jobs`, `CHECK` de estados, RLS/grants mínimos en 7 tablas) y 12 consultas `sqlc` (`::text::jsonb`) | 2026-12-25 |
+| ENG-131 | Motor `internal/outbox` (`Enqueuer`, `WorkerPool`, `SKIP LOCKED`, `notifyCh`, 0 consultas/timers en reposo, `time.AfterFunc`, fencing monotónico, `dead_letter`, liberación `SIGTERM`) y pruebas `RF-2..RF-6` | 2026-12-25 |
+| ENG-132 | Integración transaccional en `internal/pr` (`rag_contradictions`, `PRCheckRAGHandler`, `NoopRAGAnalyzer`) y wiring en `cmd/lexdagd` (`LEXDAG_WORKER_DSN`, `WorkerPool` + shutdown coordinado) | 2026-12-25 |
+| ENG-133 | Suite `RF-7`/`RF-8` en `internal/httpapi` (Postgres 17 real, `-race`, cross-tenant y `VerifyOrgAuditChain` sin PII), `.env.example`/`justfile`/CI, OpenAPI sin drift y cierre atómico SDD | 2026-12-25 |

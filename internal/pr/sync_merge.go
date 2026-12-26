@@ -11,6 +11,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/governance"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres/db"
 	"github.com/google/uuid"
@@ -75,6 +76,9 @@ func (s *Service) Sync(ctx context.Context, orgCtx auth.OrgContext, repoID, prID
 		return SyncResult{}, err
 	}
 	checks := computeDeterministicChecks(mergeRes)
+	if s.outbox != nil {
+		checks = append(checks, makeComputedCheck(CheckRAGContradictions, CheckStatusPending, nil, "análisis RAG en cola"))
+	}
 
 	now := s.nowUTC()
 	authoredAt := now.Format(time.RFC3339Nano)
@@ -99,7 +103,10 @@ func (s *Service) Sync(ctx context.Context, orgCtx auth.OrgContext, repoID, prID
 		rulesHash = dag.HashRulesV1(*mergeRes.Rules)
 	}
 	serverKeyID := signedSync.KeyID
-	var checkSummaries []CheckSummary
+	var (
+		checkSummaries []CheckSummary
+		shouldNotify   bool
+	)
 
 	err = postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
 		prRow, err := q.GetPullRequestByOrgRepoAndIDForUpdate(ctx, db.GetPullRequestByOrgRepoAndIDForUpdateParams{
@@ -187,6 +194,22 @@ func (s *Service) Sync(ctx context.Context, orgCtx auth.OrgContext, repoID, prID
 		if err != nil {
 			return err
 		}
+		if s.outbox != nil {
+			payload, err := marshalRAGPayload(repoID, prID, signedSync.CommitHash, st.targetHead)
+			if err != nil {
+				return err
+			}
+			enqRes, err := s.outbox.EnqueueTx(ctx, q, outbox.EnqueueRequest{
+				OrganizationID: orgCtx.OrganizationID,
+				JobType:        outbox.JobTypePRCheckRAG,
+				DedupeKey:      RAGCheckDedupeKey(prID, signedSync.CommitHash, st.targetHead),
+				PayloadJSON:    payload,
+			}, now)
+			if err != nil {
+				return err
+			}
+			shouldNotify = enqRes.Enqueued
+		}
 
 		actorType, actorID, tokenID := auditActorFromOrgCtx(orgCtx)
 		_, err = postgres.AppendAuditLog(ctx, q, orgCtx.OrganizationID, s.signer, now, postgres.AuditInput{
@@ -209,6 +232,9 @@ func (s *Service) Sync(ctx context.Context, orgCtx auth.OrgContext, repoID, prID
 	})
 	if err != nil {
 		return SyncResult{}, err
+	}
+	if shouldNotify {
+		s.outbox.Notify()
 	}
 
 	return SyncResult{
@@ -355,7 +381,7 @@ func (s *Service) Merge(ctx context.Context, orgCtx auth.OrgContext, repoID, prI
 	}
 	substantive := governance.ExtractSubstantiveChanges(diff)
 
-	gateInput := buildGateInputsFromState(st, substantive, ineligible, nil, "")
+	gateInput := buildGateInputsFromState(st, substantive, ineligible, nil, "", s.requiredCheckTypes())
 	report := governance.EvaluateMergeGates(gateInput)
 	if !report.ReadyToMerge {
 		return MergePRResponse{}, errMergeGateBlocked("una o más compuertas de fusión no están satisfechas", report.FailedGates)
@@ -530,7 +556,7 @@ func (s *Service) Merge(ctx context.Context, orgCtx auth.OrgContext, repoID, prI
 			reviewerRoles: liveRoles,
 			checks:        liveChecks,
 		}
-		txReport := governance.EvaluateMergeGates(buildGateInputsFromState(txState, substantive, ineligible, nil, ""))
+		txReport := governance.EvaluateMergeGates(buildGateInputsFromState(txState, substantive, ineligible, nil, "", s.requiredCheckTypes()))
 		if !txReport.ReadyToMerge {
 			return errMergeGateBlocked("las compuertas de fusión cambiaron concurrentemente", txReport.FailedGates)
 		}
