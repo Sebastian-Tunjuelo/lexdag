@@ -16,7 +16,33 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 )
+
+const prInstrumentationName = "github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
+
+func recordPRMergeOutcome(ctx context.Context, outcome string) {
+	if c, err := otel.GetMeterProvider().Meter(prInstrumentationName).Int64Counter("lexdag_pr_merges_total"); err == nil {
+		c.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
+	}
+}
+
+func classifyPRMergeErr(err error) string {
+	var prErr *Error
+	if errors.As(err, &prErr) {
+		switch prErr.Code {
+		case "MERGE_GATE_BLOCKED":
+			return "gate_blocked"
+		case "MERGE_CONFLICT":
+			return "conflict"
+		case "NON_FAST_FORWARD":
+			return "non_fast_forward"
+		}
+	}
+	return ""
+}
 
 // Sync sincroniza la rama origen de un PR abierto con main mediante 3-way merge fuera de TX.
 // Si genera 0 conflictos emite un commit puro del servidor (is_pure_sync=true) con CAS.
@@ -310,7 +336,19 @@ func buildGateAttestationPayload(
 
 // Merge ejecuta la fusión idempotente protegida por HITL, las 4 Compuertas de Fusión fail-closed,
 // cálculo 3-way fuera de TX, CAS en main y atestación criptográfica gate_attestation_hash.
-func (s *Service) Merge(ctx context.Context, orgCtx auth.OrgContext, repoID, prID uuid.UUID, in MergePRInput) (MergePRResponse, error) {
+func (s *Service) Merge(ctx context.Context, orgCtx auth.OrgContext, repoID, prID uuid.UUID, in MergePRInput) (resp MergePRResponse, retErr error) {
+	defer func() {
+		if retErr != nil {
+			if outcome := classifyPRMergeErr(retErr); outcome != "" {
+				recordPRMergeOutcome(ctx, outcome)
+			}
+			return
+		}
+		if resp.Merged && !resp.IdempotentReplay {
+			recordPRMergeOutcome(ctx, "merged")
+		}
+	}()
+
 	// Barrera HITL ejecutada antes incluso de consultar idempotencia (evita fugas de estado).
 	if err := s.enforceHumanSession(ctx, orgCtx, governance.ScopePRMerge, "pull_request", prID.String(), "pr.merge"); err != nil {
 		return MergePRResponse{}, err

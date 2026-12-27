@@ -56,7 +56,13 @@ func (f *FakeEmbedder) Dimensions() int { return EmbeddingDimensions }
 func (f *FakeEmbedder) TaskType() string { return TaskTypeSemanticSim }
 
 // EmbedTexts produce vectores determinísticos sensibles a tokens normalizados (sin tildes ni mayúsculas).
-func (f *FakeEmbedder) EmbedTexts(ctx context.Context, texts []string) ([][]float32, error) {
+func (f *FakeEmbedder) EmbedTexts(ctx context.Context, texts []string) (res [][]float32, retErr error) {
+	ctx, span := startAISpan(ctx, "ai.embed", ProviderFake, f.Model())
+	defer func() {
+		recordAIRequest(ctx, span, ProviderFake, "embed", retErr)
+		span.End()
+	}()
+
 	out := make([][]float32, len(texts))
 	for i, text := range texts {
 		if err := ctx.Err(); err != nil {
@@ -143,7 +149,16 @@ func (f *FakeContradictionDetector) Model() string {
 
 // DetectContradictions ejecuta Fn si está configurada; si no, aplica la heurística de plazos incompatibles.
 // Rellena DetectionUsage determinísticamente sobre el prompt delimitado real y el JSON de hallazgos.
-func (f *FakeContradictionDetector) DetectContradictions(ctx context.Context, req ContradictionRequest) (DetectionResponse, error) {
+func (f *FakeContradictionDetector) DetectContradictions(ctx context.Context, req ContradictionRequest) (outResp DetectionResponse, retErr error) {
+	ctx, span := startAISpan(ctx, "ai.detect_contradictions", ProviderFake, f.Model())
+	defer func() {
+		recordAIRequest(ctx, span, ProviderFake, "detect", retErr)
+		if retErr == nil {
+			recordAITokens(ctx, ProviderFake, f.Model(), outResp.Usage.InputTokens, outResp.Usage.OutputTokens)
+		}
+		span.End()
+	}()
+
 	if err := ctx.Err(); err != nil {
 		return DetectionResponse{}, err
 	}

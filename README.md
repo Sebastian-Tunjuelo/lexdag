@@ -6,13 +6,14 @@ Sistema open-source en Go de **control de versiones verificable para documentos 
 
 ## Estado actual
 
-Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hitos **`v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`) y `v0.3` (`SPEC-13..SPEC-16`) completados**; **`ADR-0001..ADR-0006` en estado `accepted`**. Siguiente paso: `v1.0` (`SPEC-17`: Observabilidad OTel y despliegue cloud).
+Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hitos **`v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`) y `SPEC-17` (`v1.0` — Observabilidad OTel y despliegue cloud) completados**; **`ADR-0001..ADR-0006` en estado `accepted`**. Siguiente paso: `SPEC-18` (`v1.0` — frontend editorial *Warm Paper*).
 
 - Arquitectura técnica: [`docs/ARQUITECTURA.md`](./docs/ARQUITECTURA.md)
 - Roadmap por hitos (`v0.1`..`v1.0`): [`planning/pbp-development.md`](./planning/pbp-development.md)
 - Especificaciones activas: [`docs/specs/README.md`](./docs/specs/README.md)
 - Lenguaje ubicuo: [`GLOSSARY.md`](./GLOSSARY.md)
 - Seguridad y modelo de amenazas: [`SECURITY.md`](./SECURITY.md)
+- Despliegue cloud y observabilidad OpenTelemetry: [`docs/DESPLIEGUE.md`](./docs/DESPLIEGUE.md)
 
 ## Uso del CLI (`v0.1` local + `v0.2`/`v0.3` remoto y MCP)
 
@@ -91,6 +92,9 @@ just web-install    # Instalar dependencias de web/ con npm ci
 just web-gen-api    # Regenerar OpenAPI 3.1 offline (lexdagd openapi) y schema.d.ts
 just web-dev        # Levantar UI web de gobernanza HITL en http://localhost:5173
 just web-ci         # Verificar no-drift OpenAPI, typecheck, Vitest y build de web/
+just obs-up         # Levantar grafana/otel-lgtm local (http://localhost:3000)
+just obs-down       # Detener grafana/otel-lgtm local
+just docker-build   # Construir imagen multi-stage nonroot de lexdagd
 ```
 
 ## Interfaz web mínima de gobernanza HITL (`web/`, `v0.2`)
@@ -115,6 +119,10 @@ just web-dev
   ```bash
   npx @modelcontextprotocol/inspector --transport http --server-url http://localhost:8080/mcp --header "Authorization: Bearer lxd_agt_..."
   ```
+
+## Observabilidad OpenTelemetry y despliegue cloud (`v1.0`, `SPEC-17`)
+
+`lexdagd` exporta trazas, métricas y logs vía **OTLP/HTTP** (`http/protobuf`) cuando se define `OTEL_EXPORTER_OTLP_ENDPOINT` (modo no-op sin tráfico de red si está vacía o con `OTEL_SDK_DISABLED=true`), y emite logs `slog` JSON en `stderr` correlacionados con `trace_id`/`span_id` y redacción defensiva anti-PII/secretos. El despliegue reproducible en **Render Free + Neon Free + Cloudflare R2** (`Dockerfile` distroless `nonroot`, `render.yaml`, `deploy/neon/roles-template.sql` y consultas Grafana TraceQL/PromQL/LogQL) está documentado en [`docs/DESPLIEGUE.md`](./docs/DESPLIEGUE.md).
 
 ## Licencias y contribuciones
 

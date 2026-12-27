@@ -24,28 +24,30 @@ func registerResources(srv *mcp.Server, backend Backend) {
 		Description: "Lista en JSON de repositorios activos de la organización autenticada.",
 		MIMEType:    "application/json",
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-		uri := req.Params.URI
-		if uri != uriRepos {
-			return nil, mcp.ResourceNotFoundError(uri)
-		}
-		repos, err := backend.ListRepos(ctx)
-		if err != nil {
-			if isNotFoundToolError(err) {
+		return instrumentResourceRead(ctx, uriRepos, func(ctx context.Context) (*mcp.ReadResourceResult, error) {
+			uri := req.Params.URI
+			if uri != uriRepos {
 				return nil, mcp.ResourceNotFoundError(uri)
 			}
-			return nil, err
-		}
-		raw, err := json.MarshalIndent(map[string]any{"items": repos}, "", "  ")
-		if err != nil {
-			return nil, err
-		}
-		return &mcp.ReadResourceResult{
-			Contents: []*mcp.ResourceContents{{
-				URI:      uri,
-				MIMEType: "application/json",
-				Text:     string(raw),
-			}},
-		}, nil
+			repos, err := backend.ListRepos(ctx)
+			if err != nil {
+				if isNotFoundToolError(err) {
+					return nil, mcp.ResourceNotFoundError(uri)
+				}
+				return nil, err
+			}
+			raw, err := json.MarshalIndent(map[string]any{"items": repos}, "", "  ")
+			if err != nil {
+				return nil, err
+			}
+			return &mcp.ReadResourceResult{
+				Contents: []*mcp.ResourceContents{{
+					URI:      uri,
+					MIMEType: "application/json",
+					Text:     string(raw),
+				}},
+			}, nil
+		})
 	})
 
 	handler := func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
@@ -119,62 +121,68 @@ func readTemplateResource(ctx context.Context, backend Backend, rawURI string) (
 
 	switch {
 	case len(parts) == 4 && parts[3] == "tree":
-		tree, err := backend.GetBranchTree(ctx, repoID, branch)
-		if err != nil {
-			if isNotFoundToolError(err) {
-				return nil, mcp.ResourceNotFoundError(rawURI)
+		return instrumentResourceRead(ctx, tmplBranchTree, func(ctx context.Context) (*mcp.ReadResourceResult, error) {
+			tree, err := backend.GetBranchTree(ctx, repoID, branch)
+			if err != nil {
+				if isNotFoundToolError(err) {
+					return nil, mcp.ResourceNotFoundError(rawURI)
+				}
+				return nil, err
 			}
-			return nil, err
-		}
-		raw, err := json.MarshalIndent(tree, "", "  ")
-		if err != nil {
-			return nil, err
-		}
-		return &mcp.ReadResourceResult{
-			Contents: []*mcp.ResourceContents{{
-				URI:      rawURI,
-				MIMEType: "application/json",
-				Text:     string(raw),
-			}},
-		}, nil
+			raw, err := json.MarshalIndent(tree, "", "  ")
+			if err != nil {
+				return nil, err
+			}
+			return &mcp.ReadResourceResult{
+				Contents: []*mcp.ResourceContents{{
+					URI:      rawURI,
+					MIMEType: "application/json",
+					Text:     string(raw),
+				}},
+			}, nil
+		})
 
 	case len(parts) == 4 && parts[3] == "rules":
-		rules, err := backend.GetBranchRules(ctx, repoID, branch)
-		if err != nil {
-			if isNotFoundToolError(err) {
-				return nil, mcp.ResourceNotFoundError(rawURI)
+		return instrumentResourceRead(ctx, tmplBranchRules, func(ctx context.Context) (*mcp.ReadResourceResult, error) {
+			rules, err := backend.GetBranchRules(ctx, repoID, branch)
+			if err != nil {
+				if isNotFoundToolError(err) {
+					return nil, mcp.ResourceNotFoundError(rawURI)
+				}
+				return nil, err
 			}
-			return nil, err
-		}
-		wrapped := WrapUntrustedContractData("rules", ".lexdag/rules.yaml", "", rules.RulesYAML)
-		return &mcp.ReadResourceResult{
-			Contents: []*mcp.ResourceContents{{
-				URI:      rawURI,
-				MIMEType: "text/yaml",
-				Text:     wrapped,
-			}},
-		}, nil
+			wrapped := WrapUntrustedContractData("rules", ".lexdag/rules.yaml", "", rules.RulesYAML)
+			return &mcp.ReadResourceResult{
+				Contents: []*mcp.ResourceContents{{
+					URI:      rawURI,
+					MIMEType: "text/yaml",
+					Text:     wrapped,
+				}},
+			}, nil
+		})
 
 	case len(parts) == 5 && parts[3] == "documents":
-		docKey, err := url.PathUnescape(parts[4])
-		if err != nil || !docKeyRe.MatchString(docKey) {
-			return nil, mcp.ResourceNotFoundError(rawURI)
-		}
-		doc, err := backend.GetBranchDocument(ctx, repoID, branch, docKey)
-		if err != nil {
-			if isNotFoundToolError(err) {
+		return instrumentResourceRead(ctx, tmplBranchDoc, func(ctx context.Context) (*mcp.ReadResourceResult, error) {
+			docKey, err := url.PathUnescape(parts[4])
+			if err != nil || !docKeyRe.MatchString(docKey) {
 				return nil, mcp.ResourceNotFoundError(rawURI)
 			}
-			return nil, err
-		}
-		wrapped := WrapUntrustedContractData("document", doc.DocKey, "", doc.RawMarkdown)
-		return &mcp.ReadResourceResult{
-			Contents: []*mcp.ResourceContents{{
-				URI:      rawURI,
-				MIMEType: "text/markdown",
-				Text:     wrapped,
-			}},
-		}, nil
+			doc, err := backend.GetBranchDocument(ctx, repoID, branch, docKey)
+			if err != nil {
+				if isNotFoundToolError(err) {
+					return nil, mcp.ResourceNotFoundError(rawURI)
+				}
+				return nil, err
+			}
+			wrapped := WrapUntrustedContractData("document", doc.DocKey, "", doc.RawMarkdown)
+			return &mcp.ReadResourceResult{
+				Contents: []*mcp.ResourceContents{{
+					URI:      rawURI,
+					MIMEType: "text/markdown",
+					Text:     wrapped,
+				}},
+			}, nil
+		})
 
 	default:
 		return nil, mcp.ResourceNotFoundError(rawURI)

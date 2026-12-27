@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/ai"
@@ -16,10 +17,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pgvector/pgvector-go"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 )
 
 const (
-	ModeHybrid = "hybrid"
+	ragInstrumentationName = "github.com/Sebastian-Tunjuelo/lexdag/internal/rag"
+	ModeHybrid             = "hybrid"
 	ModeFTS    = "fts"
 	ModeVector = "vector"
 
@@ -322,7 +328,7 @@ func singleSignalHits(items []RankedChunk, isFTS bool, limit int) []SearchHit {
 }
 
 // Search ejecuta búsqueda híbrida, fts o vector sobre el snapshot HEAD de la rama indicada.
-func (s *SearchService) Search(ctx context.Context, orgCtx auth.OrgContext, repoID uuid.UUID, in SearchInput) (SearchOutput, error) {
+func (s *SearchService) Search(ctx context.Context, orgCtx auth.OrgContext, repoID uuid.UUID, in SearchInput) (searchOut SearchOutput, retErr error) {
 	query := strings.TrimSpace(in.Query)
 	if query == "" || utf8.RuneCountInString(query) > MaxQueryRunes {
 		return SearchOutput{}, fmt.Errorf("%w: query debe tener entre 1 y %d caracteres", ErrInvalidInput, MaxQueryRunes)
@@ -350,6 +356,23 @@ func (s *SearchService) Search(ctx context.Context, orgCtx auth.OrgContext, repo
 	if limit < 1 || limit > MaxSearchLimit {
 		return SearchOutput{}, fmt.Errorf("%w: limit debe estar entre 1 y %d", ErrInvalidInput, MaxSearchLimit)
 	}
+
+	startTime := time.Now()
+	ctx, span := otel.GetTracerProvider().Tracer(ragInstrumentationName).Start(ctx, "rag.search")
+	span.SetAttributes(
+		attribute.String("lexdag.rag.mode", mode),
+		attribute.String("lexdag.org_id", orgCtx.OrganizationID.String()),
+	)
+	defer func() {
+		if retErr != nil {
+			span.RecordError(retErr)
+			span.SetStatus(codes.Error, "rag.search falló")
+		}
+		span.End()
+		if h, hErr := otel.GetMeterProvider().Meter(ragInstrumentationName).Float64Histogram("lexdag_rag_search_duration_seconds"); hErr == nil {
+			h.Record(ctx, time.Since(startTime).Seconds(), metric.WithAttributes(attribute.String("mode", mode)))
+		}
+	}()
 
 	var (
 		commitHash string

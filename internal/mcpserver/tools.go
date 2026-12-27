@@ -237,7 +237,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			Title:        "Buscar cláusulas",
 			ReadOnlyHint: true,
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in searchClausesInput) (*mcp.CallToolResult, searchClausesOutput, error) {
+	}, wrapToolHandler("search_clauses", func(ctx context.Context, _ *mcp.CallToolRequest, in searchClausesInput) (*mcp.CallToolResult, searchClausesOutput, error) {
 		query := strings.TrimSpace(in.Query)
 		if query == "" || utf8.RuneCountInString(query) > maxQueryRunes {
 			return toolErrorResult(newToolError("INVALID_ARGUMENTS", "query debe tener entre 1 y 500 caracteres", nil)), searchClausesOutput{}, nil
@@ -301,7 +301,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			UntrustedDataNotice: UntrustedDataNotice,
 			Results:             items,
 		}, nil
-	})
+	}))
 
 	// 2. get_clause (solo lectura)
 	mcp.AddTool(srv, &mcp.Tool{
@@ -311,7 +311,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			Title:        "Leer cláusula o documento",
 			ReadOnlyHint: true,
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in getClauseInput) (*mcp.CallToolResult, getClauseOutput, error) {
+	}, wrapToolHandler("get_clause", func(ctx context.Context, _ *mcp.CallToolRequest, in getClauseInput) (*mcp.CallToolResult, getClauseOutput, error) {
 		docKey := strings.TrimSpace(in.DocKey)
 		if !docKeyRe.MatchString(docKey) {
 			return toolErrorResult(newToolError("INVALID_ARGUMENTS", "doc_key inválido", nil)), getClauseOutput{}, nil
@@ -405,7 +405,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 		}
 
 		return nil, out, nil
-	})
+	}))
 
 	// 3. get_pr_status (solo lectura)
 	mcp.AddTool(srv, &mcp.Tool{
@@ -415,7 +415,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			Title:        "Consultar estado de PR",
 			ReadOnlyHint: true,
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in getPRStatusInput) (*mcp.CallToolResult, getPRStatusOutput, error) {
+	}, wrapToolHandler("get_pr_status", func(ctx context.Context, _ *mcp.CallToolRequest, in getPRStatusInput) (*mcp.CallToolResult, getPRStatusOutput, error) {
 		prID := strings.TrimSpace(in.PRID)
 		if prID == "" {
 			return toolErrorResult(newToolError("INVALID_ARGUMENTS", "pr_id es obligatorio", nil)), getPRStatusOutput{}, nil
@@ -439,7 +439,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			UntrustedDataNotice: UntrustedDataNotice,
 			HITLNotice:          HITLNotice,
 		}, nil
-	})
+	}))
 
 	// 4. create_draft_commit (autoría en rama no protegida)
 	mcp.AddTool(srv, &mcp.Tool{
@@ -450,7 +450,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in createDraftCommitInput) (*mcp.CallToolResult, createDraftCommitOutput, error) {
+	}, wrapToolHandler("create_draft_commit", func(ctx context.Context, _ *mcp.CallToolRequest, in createDraftCommitInput) (*mcp.CallToolResult, createDraftCommitOutput, error) {
 		branch := strings.TrimSpace(in.Branch)
 		if !isValidBranchSegment(branch) {
 			return toolErrorResult(newToolError("INVALID_ARGUMENTS", "nombre de rama inválido", nil)), createDraftCommitOutput{}, nil
@@ -512,7 +512,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			Documents:     res.Documents,
 			HITLNotice:    HITLNotice,
 		}, nil
-	})
+	}))
 
 	// 5. open_pull_request (borrador hacia main)
 	mcp.AddTool(srv, &mcp.Tool{
@@ -523,7 +523,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in openPRToolInput) (*mcp.CallToolResult, openPRToolOutput, error) {
+	}, wrapToolHandler("open_pull_request", func(ctx context.Context, _ *mcp.CallToolRequest, in openPRToolInput) (*mcp.CallToolResult, openPRToolOutput, error) {
 		sourceBranch := strings.TrimSpace(in.SourceBranch)
 		if !isValidBranchSegment(sourceBranch) {
 			return toolErrorResult(newToolError("INVALID_ARGUMENTS", "source_branch inválido", nil)), openPRToolOutput{}, nil
@@ -563,7 +563,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			RequiredCitationTargets: detail.RequiredCitationTargets,
 			HITLNotice:              HITLNotice,
 		}, nil
-	})
+	}))
 
 	// 6. attach_clause_citation (evidencia existente o clause_ref -> cita Gate 1)
 	mcp.AddTool(srv, &mcp.Tool{
@@ -574,7 +574,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			ReadOnlyHint:    false,
 			DestructiveHint: boolPtr(false),
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in attachClauseCitationInput) (*mcp.CallToolResult, attachClauseCitationOutput, error) {
+	}, wrapToolHandler("attach_clause_citation", func(ctx context.Context, _ *mcp.CallToolRequest, in attachClauseCitationInput) (*mcp.CallToolResult, attachClauseCitationOutput, error) {
 		prID := strings.TrimSpace(in.PRID)
 		targetKey := strings.TrimSpace(in.TargetKey)
 		if prID == "" || targetKey == "" {
@@ -629,7 +629,7 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			EvidenceCreated: evidenceCreated,
 			Note:            cit.Note,
 		}, nil
-	})
+	}))
 }
 
 func wrapCheckFindings(checks []CheckInfo) []CheckInfo {

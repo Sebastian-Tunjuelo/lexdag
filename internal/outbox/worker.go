@@ -17,9 +17,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
+	outboxInstrumentationName = "github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	sweepBatchLimit     int32 = 50
 	minWakeupDelay            = 25 * time.Millisecond
 	errCodeLeaseExpired       = "LEASE_EXPIRED_MAX_ATTEMPTS"
@@ -39,6 +45,8 @@ type WorkerConfig struct {
 	ShutdownTimeout time.Duration // por defecto 5s
 	Clock           func() time.Time
 	Logger          *slog.Logger
+	TracerProvider  trace.TracerProvider
+	MeterProvider   metric.MeterProvider
 }
 
 // WorkerPool ejecuta trabajos de outbox_jobs con FOR UPDATE SKIP LOCKED,
@@ -433,6 +441,32 @@ func (w *WorkerPool) sweepExpiredFinalAttempts(ctx context.Context) error {
 	return nil
 }
 
+func (w *WorkerPool) tracer() trace.Tracer {
+	if w.cfg.TracerProvider != nil {
+		return w.cfg.TracerProvider.Tracer(outboxInstrumentationName)
+	}
+	return otel.GetTracerProvider().Tracer(outboxInstrumentationName)
+}
+
+func (w *WorkerPool) recordJobMetric(ctx context.Context, jobType, outcome string, duration time.Duration) {
+	mp := w.cfg.MeterProvider
+	if mp == nil {
+		mp = otel.GetMeterProvider()
+	}
+	meter := mp.Meter(outboxInstrumentationName)
+	if c, err := meter.Int64Counter("lexdag_outbox_jobs_total"); err == nil {
+		c.Add(ctx, 1, metric.WithAttributes(
+			attribute.String("job_type", jobType),
+			attribute.String("outcome", outcome),
+		))
+	}
+	if h, err := meter.Float64Histogram("lexdag_outbox_job_duration_seconds"); err == nil {
+		h.Record(ctx, duration.Seconds(), metric.WithAttributes(
+			attribute.String("job_type", jobType),
+		))
+	}
+}
+
 func (w *WorkerPool) executeClaimedJob(ctx context.Context, job Job, sem <-chan struct{}, doneSlotCh chan<- struct{}, wg *sync.WaitGroup) {
 	defer func() {
 		<-sem
@@ -443,11 +477,28 @@ func (w *WorkerPool) executeClaimedJob(ctx context.Context, job Job, sem <-chan 
 		wg.Done()
 	}()
 
+	startTime := time.Now()
+	ctx, span := w.tracer().Start(ctx, "outbox.job.execute",
+		trace.WithAttributes(
+			attribute.String("lexdag.job.type", job.JobType),
+			attribute.Int("lexdag.job.attempt", int(job.AttemptCount)),
+			attribute.String("lexdag.org_id", job.OrganizationID.String()),
+		),
+	)
+	outcome := "completed"
+	defer func() {
+		span.SetAttributes(attribute.String("lexdag.job.outcome", outcome))
+		span.End()
+		w.recordJobMetric(ctx, job.JobType, outcome, time.Since(startTime))
+	}()
+
 	handler, ok := w.getHandler(job.JobType)
 	if !ok {
 		if ctx.Err() != nil {
+			outcome = "lease_lost"
 			return
 		}
+		outcome = "dead_letter"
 		if err := w.deadLetterJob(ctx, job, errCodeMissingHdlr, "no existe handler registrado para el tipo de trabajo"); err != nil {
 			w.cfg.Logger.Error("outbox: error al enviar job sin handler a dead_letter",
 				slog.String("job_id", job.ID.String()),
@@ -476,26 +527,26 @@ func (w *WorkerPool) executeClaimedJob(ctx context.Context, job Job, sem <-chan 
 		return handler.OnStart(txCtx, q, job, now)
 	})
 	if startErr != nil {
-		if errors.Is(startErr, ErrLeaseLost) {
+		if errors.Is(startErr, ErrLeaseLost) || ctx.Err() != nil {
+			outcome = "lease_lost"
 			return
 		}
-		if ctx.Err() != nil {
-			return
-		}
-		w.handleJobError(ctx, job, startErr)
+		span.RecordError(startErr)
+		span.SetStatus(codes.Error, "on_start falló")
+		outcome = w.handleJobError(ctx, job, startErr)
 		return
 	}
 
 	// 2. Fase Execute fuera de transacción.
 	applyFn, execErr := handler.Execute(ctx, w.pool, job)
 	if execErr != nil {
-		if errors.Is(execErr, ErrLeaseLost) {
+		if errors.Is(execErr, ErrLeaseLost) || ctx.Err() != nil {
+			outcome = "lease_lost"
 			return
 		}
-		if ctx.Err() != nil {
-			return
-		}
-		w.handleJobError(ctx, job, execErr)
+		span.RecordError(execErr)
+		span.SetStatus(codes.Error, "execute falló")
+		outcome = w.handleJobError(ctx, job, execErr)
 		return
 	}
 
@@ -522,39 +573,45 @@ func (w *WorkerPool) executeClaimedJob(ctx context.Context, job Job, sem <-chan 
 		return nil
 	})
 	if completeErr != nil {
-		if errors.Is(completeErr, ErrLeaseLost) {
+		if errors.Is(completeErr, ErrLeaseLost) || ctx.Err() != nil {
+			outcome = "lease_lost"
 			return
 		}
-		if ctx.Err() != nil {
-			return
-		}
-		w.handleJobError(ctx, job, completeErr)
+		span.RecordError(completeErr)
+		span.SetStatus(codes.Error, "complete falló")
+		outcome = w.handleJobError(ctx, job, completeErr)
 	}
 }
 
-func (w *WorkerPool) handleJobError(ctx context.Context, job Job, jobErr error) {
+func (w *WorkerPool) handleJobError(ctx context.Context, job Job, jobErr error) string {
 	var permErr *PermanentError
 	if errors.As(jobErr, &permErr) {
-		if err := w.deadLetterJob(ctx, job, permErr.Code, permErr.Detail); err != nil && !errors.Is(err, ErrLeaseLost) {
+		if err := w.deadLetterJob(ctx, job, permErr.Code, permErr.Detail); err != nil {
+			if errors.Is(err, ErrLeaseLost) {
+				return "lease_lost"
+			}
 			w.cfg.Logger.Error("outbox: error al mover PermanentError a dead_letter",
 				slog.String("job_id", job.ID.String()),
 				slog.String("error", SanitizeErrorDetail(err.Error())),
 			)
 		}
-		return
+		return "dead_letter"
 	}
 
 	errCode := "JOB_EXECUTION_FAILED"
 	errDetail := SanitizeErrorDetail(jobErr.Error())
 
 	if job.AttemptCount >= job.MaxAttempts {
-		if err := w.deadLetterJob(ctx, job, errCode, errDetail); err != nil && !errors.Is(err, ErrLeaseLost) {
+		if err := w.deadLetterJob(ctx, job, errCode, errDetail); err != nil {
+			if errors.Is(err, ErrLeaseLost) {
+				return "lease_lost"
+			}
 			w.cfg.Logger.Error("outbox: error al mover trabajo agotado a dead_letter",
 				slog.String("job_id", job.ID.String()),
 				slog.String("error", SanitizeErrorDetail(err.Error())),
 			)
 		}
-		return
+		return "dead_letter"
 	}
 
 	now := w.nowUTC()
@@ -575,14 +632,16 @@ func (w *WorkerPool) handleJobError(ctx context.Context, job Job, jobErr error) 
 			slog.String("job_id", job.ID.String()),
 			slog.String("error", SanitizeErrorDetail(err.Error())),
 		)
-		return
+		return "retry"
 	}
 	if affected == 0 {
 		w.cfg.Logger.Warn("outbox: intento de reintento ignorado por fencing",
 			slog.String("job_id", job.ID.String()),
 			slog.Int("attempt_count", int(job.AttemptCount)),
 		)
+		return "lease_lost"
 	}
+	return "retry"
 }
 
 func (w *WorkerPool) deadLetterJob(ctx context.Context, job Job, rawCode, rawDetail string) error {

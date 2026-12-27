@@ -7,6 +7,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
@@ -15,8 +16,10 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/ai"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/observability"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/blobs"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -32,6 +35,14 @@ const (
 	maxOutboxLeaseTTL           = 15 * time.Minute
 	minAITimeout                = 2 * time.Second
 	maxAITimeout                = 120 * time.Second
+	defaultTrustedProxyHops     = 1
+	maxTrustedProxyHops         = 5
+	defaultDBMaxConns           = 10
+	maxAllowedDBMaxConns        = 25
+	defaultWorkerDBMaxConns     = 4
+	maxAllowedWorkerDBMaxConns  = 10
+	defaultDBMaxConnIdleTime    = 4 * time.Minute
+	maxAllowedDBMaxConnIdleTime = 5 * time.Minute
 )
 
 // Config contiene la configuración validada al arranque de lexdagd.
@@ -40,15 +51,21 @@ type Config struct {
 	AppDSN              string
 	WorkerDSN           string
 	DBSimpleProtocol    bool
+	DBMaxConns          int32
+	WorkerDBMaxConns    int32
+	DBMaxConnIdleTime   time.Duration
 	SigningKey          ed25519.PrivateKey
 	AllowedOrigins      []string
 	CookieSecure        bool
 	SessionTTL          time.Duration
 	ProxySharedSecret   string
 	TrustProxyHeaders   bool
+	TrustedProxyHops    int
 	Argon2MaxConcurrent int
 	EnableDocs          bool
 	MCPEnabled          bool
+	LogLevel            slog.Level
+	Observability       observability.Config
 	S3                  blobs.S3Config
 	MaxEvidenceBytes    int64
 	OutboxConcurrency   int
@@ -101,15 +118,51 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, errors.New("lexdagd: LEXDAG_ALLOWED_ORIGINS debe contener al menos un origen válido")
 	}
 
-	listenAddr := strings.TrimSpace(getenv("LEXDAG_LISTEN_ADDR"))
-	if listenAddr == "" {
-		listenAddr = defaultListenAddr
+	listenAddr, err := resolveListenAddr(getenv)
+	if err != nil {
+		return Config{}, err
 	}
 
 	simpleProtocol, err := parseBoolDefault(getenv("LEXDAG_DB_SIMPLE_PROTOCOL"), false, "LEXDAG_DB_SIMPLE_PROTOCOL")
 	if err != nil {
 		return Config{}, err
 	}
+	if !simpleProtocol {
+		if err := validateNoPoolerWithoutSimpleProtocol("LEXDAG_APP_DSN", appDSN); err != nil {
+			return Config{}, err
+		}
+		if err := validateNoPoolerWithoutSimpleProtocol("LEXDAG_WORKER_DSN", workerDSN); err != nil {
+			return Config{}, err
+		}
+	}
+
+	dbMaxConns := defaultDBMaxConns
+	if raw := strings.TrimSpace(getenv("LEXDAG_DB_MAX_CONNS")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxAllowedDBMaxConns {
+			return Config{}, fmt.Errorf("lexdagd: LEXDAG_DB_MAX_CONNS (%q) debe ser un entero entre 1 y %d", raw, maxAllowedDBMaxConns)
+		}
+		dbMaxConns = n
+	}
+
+	workerDBMaxConns := defaultWorkerDBMaxConns
+	if raw := strings.TrimSpace(getenv("LEXDAG_WORKER_DB_MAX_CONNS")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxAllowedWorkerDBMaxConns {
+			return Config{}, fmt.Errorf("lexdagd: LEXDAG_WORKER_DB_MAX_CONNS (%q) debe ser un entero entre 1 y %d", raw, maxAllowedWorkerDBMaxConns)
+		}
+		workerDBMaxConns = n
+	}
+
+	dbMaxConnIdleTime := defaultDBMaxConnIdleTime
+	if raw := strings.TrimSpace(getenv("LEXDAG_DB_MAX_CONN_IDLE_TIME")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d <= 0 || d >= maxAllowedDBMaxConnIdleTime {
+			return Config{}, fmt.Errorf("lexdagd: LEXDAG_DB_MAX_CONN_IDLE_TIME (%q) debe ser > 0 y < 5m para Neon Free", raw)
+		}
+		dbMaxConnIdleTime = d
+	}
+
 	cookieSecure, err := parseBoolDefault(getenv("LEXDAG_COOKIE_SECURE"), true, "LEXDAG_COOKIE_SECURE")
 	if err != nil {
 		return Config{}, err
@@ -118,11 +171,23 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	trustedProxyHops := defaultTrustedProxyHops
+	if raw := strings.TrimSpace(getenv("LEXDAG_TRUSTED_PROXY_HOPS")); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > maxTrustedProxyHops {
+			return Config{}, fmt.Errorf("lexdagd: LEXDAG_TRUSTED_PROXY_HOPS (%q) debe ser un entero entre 1 y %d", raw, maxTrustedProxyHops)
+		}
+		trustedProxyHops = n
+	}
 	enableDocs, err := parseBoolDefault(getenv("LEXDAG_ENABLE_DOCS"), true, "LEXDAG_ENABLE_DOCS")
 	if err != nil {
 		return Config{}, err
 	}
 	mcpEnabled, err := parseBoolDefault(getenv("LEXDAG_MCP_ENABLED"), true, "LEXDAG_MCP_ENABLED")
+	if err != nil {
+		return Config{}, err
+	}
+	obsCfg, err := observability.LoadConfigFromEnv(getenv, version)
 	if err != nil {
 		return Config{}, err
 	}
@@ -214,15 +279,21 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		AppDSN:              appDSN,
 		WorkerDSN:           workerDSN,
 		DBSimpleProtocol:    simpleProtocol,
+		DBMaxConns:          int32(dbMaxConns),       // #nosec G115 -- validado entre 1 y 25
+		WorkerDBMaxConns:    int32(workerDBMaxConns), // #nosec G115 -- validado entre 1 y 10
+		DBMaxConnIdleTime:   dbMaxConnIdleTime,
 		SigningKey:          signingKey,
 		AllowedOrigins:      allowedOrigins,
 		CookieSecure:        cookieSecure,
 		SessionTTL:          sessionTTL,
 		ProxySharedSecret:   strings.TrimSpace(getenv("LEXDAG_PROXY_SHARED_SECRET")),
 		TrustProxyHeaders:   trustProxy,
+		TrustedProxyHops:    trustedProxyHops,
 		Argon2MaxConcurrent: argon2Conc,
 		EnableDocs:          enableDocs,
 		MCPEnabled:          mcpEnabled,
+		LogLevel:            obsCfg.LogLevel,
+		Observability:       obsCfg,
 		S3:                  s3Cfg,
 		MaxEvidenceBytes:    maxEvidenceBytes,
 		OutboxConcurrency:   outboxConcurrency,
@@ -233,6 +304,35 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		GeminiGenModel:      geminiGenModel,
 		AITimeout:           aiTimeout,
 	}, nil
+}
+
+func resolveListenAddr(getenv func(string) string) (string, error) {
+	if addr := strings.TrimSpace(getenv("LEXDAG_LISTEN_ADDR")); addr != "" {
+		return addr, nil
+	}
+	if rawPort := strings.TrimSpace(getenv("PORT")); rawPort != "" {
+		port, err := strconv.Atoi(rawPort)
+		if err != nil || port < 1 || port > 65535 {
+			return "", fmt.Errorf("lexdagd: PORT (%q) debe ser un entero entre 1 y 65535", rawPort)
+		}
+		return ":" + strconv.Itoa(port), nil
+	}
+	return defaultListenAddr, nil
+}
+
+func validateNoPoolerWithoutSimpleProtocol(envName, dsn string) error {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		// El error de parseo de DSN se reportará con el validador del pool; aquí solo detectamos -pooler.
+		if strings.Contains(strings.ToLower(dsn), "-pooler.") {
+			return fmt.Errorf("lexdagd: %s apunta a un endpoint pooled (-pooler.); debe activar LEXDAG_DB_SIMPLE_PROTOCOL=true", envName)
+		}
+		return nil
+	}
+	if strings.Contains(strings.ToLower(cfg.ConnConfig.Host), "-pooler.") {
+		return fmt.Errorf("lexdagd: %s apunta a un endpoint pooled (-pooler.); debe activar LEXDAG_DB_SIMPLE_PROTOCOL=true", envName)
+	}
+	return nil
 }
 
 func loadS3Config(getenv func(string) string) (blobs.S3Config, error) {

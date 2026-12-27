@@ -148,3 +148,20 @@ jobs:
 
       - name: Compilar bundle de producción
         run: npm --prefix web run build
+
+  docker:
+    name: Imagen Docker multi-stage nonroot (lexdagd)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Construir imagen Docker multi-stage
+        run: docker build -t lexdagd:ci .
+
+      - name: Verificar ejecución como usuario no-root y smoke test openapi
+        run: |
+          user="$(docker inspect -f '{{.Config.User}}' lexdagd:ci)"
+          echo "Usuario contenedor: $user"
+          test "$user" = "nonroot:nonroot"
+          docker run --rm lexdagd:ci openapi | head -n 5

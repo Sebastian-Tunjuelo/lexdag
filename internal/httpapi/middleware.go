@@ -258,6 +258,7 @@ func RequireAuth(authSvc *auth.Service) func(http.Handler) http.Handler {
 				WriteProblem(w, MapError(auth.ErrUnauthorized))
 				return
 			}
+			setRequestLogActor(r.Context(), p)
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKeyPrincipal{}, p)))
 		})
 	}
@@ -273,6 +274,7 @@ func OptionalAuth(authSvc *auth.Service) func(http.Handler) http.Handler {
 				return
 			}
 			if provided {
+				setRequestLogActor(r.Context(), p)
 				r = r.WithContext(context.WithValue(r.Context(), ctxKeyPrincipal{}, p))
 			}
 			next.ServeHTTP(w, r)
@@ -293,6 +295,7 @@ func HumaRequireAuth(authSvc *auth.Service, principalLimiter *RateLimiter) func(
 			WriteProblem(w, MapError(auth.ErrUnauthorized))
 			return
 		}
+		setRequestLogActor(r.Context(), p)
 		if principalLimiter != nil {
 			allowed, retryAfter := principalLimiter.Allow(principalRateKey(p))
 			if !allowed {
@@ -320,6 +323,7 @@ func HumaOptionalAuth(authSvc *auth.Service, ipLimiter, principalLimiter *RateLi
 			return
 		}
 		if provided {
+			setRequestLogActor(r.Context(), p)
 			if principalLimiter != nil {
 				allowed, retryAfter := principalLimiter.Allow(principalRateKey(p))
 				if !allowed {
@@ -394,6 +398,7 @@ func RequireOrgScope(authSvc *auth.Service, required governance.Scope, opts ...O
 				WriteProblem(w, MapError(err))
 				return
 			}
+			setRequestLogOrgID(r.Context(), orgCtx.OrganizationID.String())
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKeyOrgContext{}, orgCtx)))
 		})
 	}
@@ -424,6 +429,9 @@ func HumaRequireOrgScope(authSvc *auth.Service, required governance.Scope, opts 
 		if err != nil {
 			WriteProblem(w, MapError(err))
 			return
+		}
+		if r, _ := humachi.Unwrap(ctx); r != nil {
+			setRequestLogOrgID(r.Context(), orgCtx.OrganizationID.String())
 		}
 		next(huma.WithValue(ctx, ctxKeyOrgContext{}, orgCtx))
 	}
@@ -465,6 +473,9 @@ func HumaRequireAnyOrgScope(authSvc *auth.Service, scopes ...governance.Scope) f
 		if !allowed {
 			WriteProblem(w, NewProblem(http.StatusForbidden, "FORBIDDEN", "permisos insuficientes para ejecutar esta operación"))
 			return
+		}
+		if r, _ := humachi.Unwrap(ctx); r != nil {
+			setRequestLogOrgID(r.Context(), orgCtx.OrganizationID.String())
 		}
 		next(huma.WithValue(ctx, ctxKeyOrgContext{}, orgCtx))
 	}

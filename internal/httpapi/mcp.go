@@ -52,6 +52,8 @@ func RequireMCPAgentAuth(authSvc *auth.Service) func(http.Handler) http.Handler 
 				))
 				return
 			}
+			setRequestLogActor(r.Context(), p)
+			setRequestLogOrgID(r.Context(), p.TokenOrgID.String())
 			ctx := context.WithValue(r.Context(), ctxKeyPrincipal{}, p)
 			ctx = mcpserver.WithPrincipal(ctx, p)
 			next.ServeHTTP(w, r.WithContext(ctx))

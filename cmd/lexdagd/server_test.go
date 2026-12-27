@@ -10,7 +10,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -334,6 +336,222 @@ func TestRF2_ServerKeysCommand(t *testing.T) {
 		// Arrancar con la clave revocada debe fallar cerrado.
 		if _, err := EnsureServerKey(ctx, store, kp.PrivateKey, now.Add(time.Minute)); err == nil {
 			t.Fatal("EnsureServerKey debía fallar cerrado tras revocar con server-keys revoke")
+		}
+	})
+}
+
+func TestRF5_CloudConfigAndHealthcheck(t *testing.T) {
+	kp, err := dag.GenerateKeyPair(nil)
+	if err != nil {
+		t.Fatalf("GenerateKeyPair: %v", err)
+	}
+	hexSeed := hex.EncodeToString(kp.PrivateKey.Seed())
+
+	baseEnv := func() map[string]string {
+		return map[string]string{
+			"LEXDAG_APP_DSN":              "postgres://lexdag_app:pass@localhost:5432/lexdag?sslmode=disable",
+			"LEXDAG_WORKER_DSN":           "postgres://lexdag_worker:pass@localhost:5432/lexdag?sslmode=disable",
+			"LEXDAG_SIGNING_KEY":          hexSeed,
+			"LEXDAG_ALLOWED_ORIGINS":      "http://localhost:5173",
+			"LEXDAG_S3_ENDPOINT":          "http://localhost:9000",
+			"LEXDAG_S3_BUCKET":            "lexdag-evidence-test",
+			"LEXDAG_S3_ACCESS_KEY_ID":     "minio_test_key",
+			"LEXDAG_S3_SECRET_ACCESS_KEY": "minio_test_secret",
+		}
+	}
+	getenv := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+
+	t.Run("RF-5: precedencia PORT en LoadConfig y validación de rango", func(t *testing.T) {
+		m := baseEnv()
+		m["PORT"] = "9090"
+		cfg, err := LoadConfig(getenv(m))
+		if err != nil || cfg.ListenAddr != ":9090" {
+			t.Fatalf("esperaba ListenAddr=:9090 desde PORT; got=%q err=%v", cfg.ListenAddr, err)
+		}
+
+		m["LEXDAG_LISTEN_ADDR"] = "127.0.0.1:7070"
+		cfg, err = LoadConfig(getenv(m))
+		if err != nil || cfg.ListenAddr != "127.0.0.1:7070" {
+			t.Fatalf("LEXDAG_LISTEN_ADDR debe prevalecer sobre PORT; got=%q err=%v", cfg.ListenAddr, err)
+		}
+
+		m2 := baseEnv()
+		m2["PORT"] = "99999"
+		if _, err := LoadConfig(getenv(m2)); err == nil {
+			t.Fatal("esperaba error para PORT > 65535")
+		}
+	})
+
+	t.Run("RF-5: rechazo fail-fast de DSN -pooler. sin SimpleProtocol", func(t *testing.T) {
+		m := baseEnv()
+		m["LEXDAG_APP_DSN"] = "postgres://lexdag_app:pass@ep-cool-123-pooler.us-east-2.aws.neon.tech/lexdag?sslmode=require"
+		if _, err := LoadConfig(getenv(m)); err == nil || !strings.Contains(err.Error(), "LEXDAG_DB_SIMPLE_PROTOCOL") {
+			t.Fatalf("debía rechazar -pooler. sin SimpleProtocol; err=%v", err)
+		}
+
+		m["LEXDAG_DB_SIMPLE_PROTOCOL"] = "true"
+		if _, err := LoadConfig(getenv(m)); err != nil {
+			t.Fatalf("debía aceptar -pooler. con SimpleProtocol=true; err=%v", err)
+		}
+
+		mWorker := baseEnv()
+		mWorker["LEXDAG_WORKER_DSN"] = "postgres://lexdag_worker:pass@ep-cool-123-pooler.us-east-2.aws.neon.tech/lexdag?sslmode=require"
+		if _, err := LoadConfig(getenv(mWorker)); err == nil || !strings.Contains(err.Error(), "LEXDAG_WORKER_DSN") {
+			t.Fatalf("debía rechazar WORKER -pooler. sin SimpleProtocol; err=%v", err)
+		}
+	})
+
+	t.Run("RF-5: validación de DB pool, TrustedHops y LogLevel", func(t *testing.T) {
+		badCases := []map[string]string{
+			{"LEXDAG_DB_MAX_CONNS": "26"},
+			{"LEXDAG_WORKER_DB_MAX_CONNS": "11"},
+			{"LEXDAG_DB_MAX_CONN_IDLE_TIME": "5m"},
+			{"LEXDAG_TRUSTED_PROXY_HOPS": "6"},
+			{"LEXDAG_LOG_LEVEL": "trace"},
+		}
+		for _, patch := range badCases {
+			m := baseEnv()
+			for k, v := range patch {
+				m[k] = v
+			}
+			if _, err := LoadConfig(getenv(m)); err == nil {
+				t.Fatalf("debía fallar para %v", patch)
+			}
+		}
+
+		m := baseEnv()
+		m["LEXDAG_DB_MAX_CONNS"] = "12"
+		m["LEXDAG_WORKER_DB_MAX_CONNS"] = "5"
+		m["LEXDAG_DB_MAX_CONN_IDLE_TIME"] = "3m"
+		m["LEXDAG_TRUSTED_PROXY_HOPS"] = "2"
+		m["LEXDAG_LOG_LEVEL"] = "debug"
+		cfg, err := LoadConfig(getenv(m))
+		if err != nil {
+			t.Fatalf("config válida falló: %v", err)
+		}
+		if cfg.DBMaxConns != 12 || cfg.WorkerDBMaxConns != 5 || cfg.DBMaxConnIdleTime != 3*time.Minute || cfg.TrustedProxyHops != 2 || cfg.LogLevel != slog.LevelDebug {
+			t.Fatalf("valores inesperados: %+v", cfg)
+		}
+	})
+
+	t.Run("RF-5: lexdagd healthcheck 200, 503 y timeout", func(t *testing.T) {
+		okSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer okSrv.Close()
+		var errBuf bytes.Buffer
+		if err := RunHealthcheckCommand([]string{"--url", okSrv.URL}, nil, &errBuf); err != nil {
+			t.Fatalf("healthcheck 200 falló: %v", err)
+		}
+
+		failSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		defer failSrv.Close()
+		if err := RunHealthcheckCommand([]string{"--url", failSrv.URL}, nil, &errBuf); err == nil {
+			t.Fatal("healthcheck debía fallar con HTTP 503")
+		}
+
+		slowSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(250 * time.Millisecond)
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer slowSrv.Close()
+		if err := RunHealthcheckCommand([]string{"--url", slowSrv.URL, "--timeout", "50ms"}, nil, &errBuf); err == nil {
+			t.Fatal("healthcheck debía fallar por timeout")
+		}
+	})
+}
+
+func TestRF6_DeploymentArtifactsValidation(t *testing.T) {
+	root := filepath.Join("..", "..")
+	read := func(rel string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatalf("no se pudo leer %s: %v", rel, err)
+		}
+		return string(b)
+	}
+
+	t.Run("RF-6: Dockerfile multi-stage distroless nonroot y .dockerignore", func(t *testing.T) {
+		df := read("Dockerfile")
+		for _, want := range []string{
+			"FROM golang:1.27.5-alpine AS builder",
+			"FROM gcr.io/distroless/static-debian12:nonroot AS runtime",
+			"CGO_ENABLED=0 GOOS=linux go build",
+			"USER nonroot:nonroot",
+			"EXPOSE 8080",
+			`HEALTHCHECK`,
+			`"healthcheck"`,
+			`ENTRYPOINT ["/usr/local/bin/lexdagd"]`,
+		} {
+			if !strings.Contains(df, want) {
+				t.Fatalf("Dockerfile carece de %q", want)
+			}
+		}
+
+		di := read(".dockerignore")
+		for _, want := range []string{".git", "web/", "spike/", "datasets/", ".env"} {
+			if !strings.Contains(di, want) {
+				t.Fatalf(".dockerignore debe excluir %q", want)
+			}
+		}
+	})
+
+	t.Run("RF-6: render.yaml endurecido sin secretos embebidos", func(t *testing.T) {
+		ry := read("render.yaml")
+		for _, want := range []string{
+			"plan: free",
+			"healthCheckPath: /healthz",
+			"LEXDAG_DB_SIMPLE_PROTOCOL",
+			"LEXDAG_COOKIE_SECURE",
+			"LEXDAG_TRUST_PROXY_HEADERS",
+			"LEXDAG_TRUSTED_PROXY_HOPS",
+			"LEXDAG_ENABLE_DOCS",
+			"LEXDAG_S3_REGION",
+			`value: "auto"`,
+			"LEXDAG_S3_AUTO_CREATE_BUCKET",
+			"LEXDAG_ALLOW_DEMO_SEED",
+			"LEXDAG_ALLOW_EVAL",
+			"sync: false",
+		} {
+			if !strings.Contains(ry, want) {
+				t.Fatalf("render.yaml carece de %q", want)
+			}
+		}
+		for _, forbidden := range []string{"lexdag_dev_", "AIza", "glc_eyJ", "-----BEGIN"} {
+			if strings.Contains(ry, forbidden) {
+				t.Fatalf("render.yaml contiene posible secreto embebido: %q", forbidden)
+			}
+		}
+	})
+
+	t.Run("RF-6: deploy/neon/roles-template.sql, docker-compose.yml otel-lgtm y docs/DESPLIEGUE.md", func(t *testing.T) {
+		sql := read("deploy/neon/roles-template.sql")
+		for _, want := range []string{"lexdag_migrator", "lexdag_app", "lexdag_worker", "NOSUPERUSER", "NOBYPASSRLS", ":'app_password'"} {
+			if !strings.Contains(sql, want) {
+				t.Fatalf("roles-template.sql carece de %q", want)
+			}
+		}
+		if strings.Contains(sql, "lexdag_dev_") {
+			t.Fatal("roles-template.sql no debe incluir contraseñas de desarrollo")
+		}
+
+		dc := read("docker-compose.yml")
+		for _, want := range []string{"otel-lgtm:", "grafana/otel-lgtm:", `profiles: ["observability"]`, "/api/health"} {
+			if !strings.Contains(dc, want) {
+				t.Fatalf("docker-compose.yml carece de %q", want)
+			}
+		}
+
+		guide := read("docs/DESPLIEGUE.md")
+		for _, want := range []string{"-pooler.", "LEXDAG_DB_SIMPLE_PROTOCOL=true", "region=auto", "TraceQL", "PromQL", "LogQL"} {
+			if !strings.Contains(guide, want) {
+				t.Fatalf("docs/DESPLIEGUE.md carece de %q", want)
+			}
 		}
 	})
 }

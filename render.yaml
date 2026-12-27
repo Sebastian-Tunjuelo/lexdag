@@ -1,0 +1,89 @@
+# Blueprint Render Free para lexdagd (SPEC-17).
+# Ningún secreto debe incrustarse aquí; todos los campos con sync: false se configuran en el panel de Render.
+services:
+  - type: web
+    name: lexdagd
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      # Valores endurecidos no secretos para producción (Render Free 512 MB + Neon Free + Cloudflare R2)
+      - key: LEXDAG_DB_SIMPLE_PROTOCOL
+        value: "true"
+      - key: LEXDAG_DB_MAX_CONNS
+        value: "10"
+      - key: LEXDAG_WORKER_DB_MAX_CONNS
+        value: "4"
+      - key: LEXDAG_DB_MAX_CONN_IDLE_TIME
+        value: "4m"
+      - key: LEXDAG_COOKIE_SECURE
+        value: "true"
+      - key: LEXDAG_TRUST_PROXY_HEADERS
+        value: "true"
+      - key: LEXDAG_TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: LEXDAG_ENABLE_DOCS
+        value: "false"
+      - key: LEXDAG_MCP_ENABLED
+        value: "true"
+      - key: LEXDAG_ARGON2_MAX_CONCURRENT
+        value: "2"
+      - key: LEXDAG_OUTBOX_CONCURRENCY
+        value: "2"
+      - key: LEXDAG_OUTBOX_LEASE_TTL
+        value: "2m"
+      - key: LEXDAG_S3_REGION
+        value: "auto"
+      - key: LEXDAG_S3_USE_PATH_STYLE
+        value: "true"
+      - key: LEXDAG_S3_AUTO_CREATE_BUCKET
+        value: "false"
+      - key: LEXDAG_ALLOW_DEMO_SEED
+        value: "false"
+      - key: LEXDAG_ALLOW_EVAL
+        value: "false"
+      - key: LEXDAG_LOG_LEVEL
+        value: "info"
+      - key: LEXDAG_AI_PROVIDER
+        value: "gemini"
+      - key: OTEL_SERVICE_NAME
+        value: "lexdagd"
+      - key: OTEL_EXPORTER_OTLP_PROTOCOL
+        value: "http/protobuf"
+      - key: OTEL_TRACES_SAMPLER
+        value: "parentbased_traceidratio"
+      - key: OTEL_TRACES_SAMPLER_ARG
+        value: "0.25"
+      - key: OTEL_METRIC_EXPORT_INTERVAL
+        value: "30s"
+
+      # Secretos y URLs específicas de cuenta (obligatorios en el panel de Render)
+      - key: LEXDAG_APP_DSN
+        sync: false
+      - key: LEXDAG_WORKER_DSN
+        sync: false
+      - key: LEXDAG_SIGNING_KEY
+        sync: false
+      - key: LEXDAG_ALLOWED_ORIGINS
+        sync: false
+      - key: LEXDAG_PROXY_SHARED_SECRET
+        sync: false
+      - key: LEXDAG_S3_ENDPOINT
+        sync: false
+      - key: LEXDAG_S3_BUCKET
+        sync: false
+      - key: LEXDAG_S3_ACCESS_KEY_ID
+        sync: false
+      - key: LEXDAG_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: LEXDAG_GEMINI_API_KEY
+        sync: false
+
+      # Observabilidad OTLP opcional (Grafana Cloud u otro colector OTLP/HTTP)
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_HEADERS
+        sync: false
+      - key: OTEL_RESOURCE_ATTRIBUTES
+        sync: false

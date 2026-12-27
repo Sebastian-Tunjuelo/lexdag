@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -18,14 +21,20 @@ const (
 	defaultMaxConnLifetime       = 30 * time.Minute
 )
 
+var defaultPingRetryBackoffs = []time.Duration{
+	500 * time.Millisecond,
+	1 * time.Second,
+}
+
 // PoolConfig define los parámetros del pool pgx/v5 compatibles con Neon Free y PgBouncer.
 type PoolConfig struct {
-	DSN             string
-	MaxConns        int32         // por defecto 10
-	MinConns        int32         // 0 por defecto (Neon scale-to-zero)
-	MaxConnIdleTime time.Duration // obligatorio > 0 y < 5m (por defecto 4m)
-	MaxConnLifetime time.Duration // por defecto 30m
-	SimpleProtocol  bool          // true en Neon PgBouncer -> pgx.QueryExecModeSimpleProtocol
+	DSN               string
+	MaxConns          int32           // por defecto 10
+	MinConns          int32           // 0 por defecto (Neon scale-to-zero)
+	MaxConnIdleTime   time.Duration   // obligatorio > 0 y < 5m (por defecto 4m)
+	MaxConnLifetime   time.Duration   // por defecto 30m
+	SimpleProtocol    bool            // true en Neon PgBouncer -> pgx.QueryExecModeSimpleProtocol
+	PingRetryBackoffs []time.Duration // nil => [500ms, 1s] (3 intentos totales ante cold start)
 }
 
 // BuildPoolConfig valida PoolConfig y construye *pgxpool.Config sin abrir conexiones de red.
@@ -78,7 +87,8 @@ func BuildPoolConfig(cfg PoolConfig) (*pgxpool.Config, error) {
 	return poolCfg, nil
 }
 
-// NewPool crea un pool pgx/v5 validado y verifica conectividad inmediata con Ping.
+// NewPool crea un pool pgx/v5 validado y verifica conectividad con reintentos acotados
+// ante errores transitorios típicos de cold start de Neon Free.
 func NewPool(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
 	poolCfg, err := BuildPoolConfig(cfg)
 	if err != nil {
@@ -89,11 +99,81 @@ func NewPool(ctx context.Context, cfg PoolConfig) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, fmt.Errorf("postgres: error al inicializar pool: %w", err)
 	}
-	if err := pool.Ping(ctx); err != nil {
+
+	backoffs := cfg.PingRetryBackoffs
+	if backoffs == nil {
+		backoffs = defaultPingRetryBackoffs
+	}
+	if err := pingWithRetry(ctx, pool.Ping, backoffs); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("postgres: error al verificar conexión (ping): %w", err)
 	}
 	return pool, nil
+}
+
+func pingWithRetry(ctx context.Context, ping func(context.Context) error, backoffs []time.Duration) error {
+	var lastErr error
+	for attempt := 0; attempt <= len(backoffs); attempt++ {
+		if err := ping(ctx); err == nil {
+			return nil
+		} else {
+			lastErr = err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !isTransientConnectError(lastErr) || attempt == len(backoffs) {
+			return lastErr
+		}
+		timer := time.NewTimer(backoffs[attempt])
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				<-timer.C
+			}
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return lastErr
+}
+
+func isTransientConnectError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		// 57P03: cannot_connect_now (compute starting), 53300: too_many_connections, 08xxx: connection_exception
+		if pgErr.Code == "57P03" || pgErr.Code == "53300" || strings.HasPrefix(pgErr.Code, "08") {
+			return true
+		}
+		return false
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ETIMEDOUT) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	for _, tok := range []string{
+		"connection refused",
+		"connection reset",
+		"eof",
+		"timeout",
+		"starting up",
+		"failed to connect",
+	} {
+		if strings.Contains(msg, tok) {
+			return true
+		}
+	}
+	return false
 }
 
 // VerifyRoleSafety verifica en pg_roles que el usuario actual no sea SUPERUSER ni tenga BYPASSRLS.

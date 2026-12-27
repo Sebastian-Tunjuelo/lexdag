@@ -14,6 +14,9 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
@@ -98,7 +101,17 @@ type changedClauseRef struct {
 }
 
 // Analyze ejecuta la detección asistida de contradicciones sobre el árbol post-merge del PR.
-func (a *PRAnalyzer) Analyze(ctx context.Context, in pr.RAGAnalysisInput) (pr.RAGAnalysisResult, error) {
+func (a *PRAnalyzer) Analyze(ctx context.Context, in pr.RAGAnalysisInput) (res pr.RAGAnalysisResult, retErr error) {
+	ctx, span := otel.GetTracerProvider().Tracer(ragInstrumentationName).Start(ctx, "rag.analyze_pr")
+	span.SetAttributes(attribute.String("lexdag.org_id", in.OrganizationID.String()))
+	defer func() {
+		if retErr != nil {
+			span.RecordError(retErr)
+			span.SetStatus(codes.Error, "rag.analyze_pr falló")
+		}
+		span.End()
+	}()
+
 	targetDocs := in.TargetDocs
 	if targetDocs == nil {
 		targetDocs = map[string]*clause.Document{}
@@ -115,6 +128,7 @@ func (a *PRAnalyzer) Analyze(ctx context.Context, in pr.RAGAnalysisInput) (pr.RA
 
 	changed := collectChangedClauses(mergedDocs, diff)
 	totalChanged := len(changed)
+	span.SetAttributes(attribute.Int("lexdag.rag.changed_clauses", totalChanged))
 	if totalChanged == 0 {
 		return pr.RAGAnalysisResult{
 			Status:   pr.CheckStatusPassed,

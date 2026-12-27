@@ -47,6 +47,18 @@ minio-up:
 infra-up:
     docker compose up -d --wait postgres minio
 
+# Levanta grafana/otel-lgtm local (perfil Compose observability) para trazas, métricas y logs
+obs-up:
+    docker compose --profile observability up -d --wait otel-lgtm
+
+# Detiene el stack local de observabilidad grafana/otel-lgtm
+obs-down:
+    docker compose --profile observability stop otel-lgtm
+
+# Construye la imagen Docker multi-stage no-root de lexdagd
+docker-build:
+    docker build -t lexdagd:local .
+
 # Siembra de forma idempotente el dataset demostrativo CC BY 4.0 (solo desarrollo local)
 [windows]
 seed:

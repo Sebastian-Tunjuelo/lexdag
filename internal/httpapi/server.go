@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
@@ -12,6 +13,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -49,6 +52,9 @@ type ServerConfig struct {
 	MCPEnabled         *bool
 	MCPVersion         string
 	SearchSvc          *rag.SearchService
+	Logger             *slog.Logger
+	TracerProvider     trace.TracerProvider
+	MeterProvider      metric.MeterProvider
 }
 
 // Server agrupa el router chi/v5 y la instancia Huma v2 con OpenAPI 3.1.
@@ -108,6 +114,9 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 	}
 
 	r := chi.NewRouter()
+	r.Use(otelHTTPMiddleware(cfg.TracerProvider, cfg.MeterProvider))
+	r.Use(chiRouteAnnotator)
+	r.Use(RequestLogger(cfg.Logger))
 	r.Use(SecurityHeaders)
 	// No se monta MaxBodyBytes en el router raíz para permitir que cada grupo/ruta
 	// aplique su límite específico (1 MiB JSON/Huma v2, 512 KiB /parse y /format,

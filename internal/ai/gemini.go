@@ -91,10 +91,16 @@ func (c *GeminiClient) Dimensions() int  { return EmbeddingDimensions }
 func (c *GeminiClient) TaskType() string { return TaskTypeSemanticSim }
 
 // EmbedTexts invoca Gemini Embeddings en lotes acotados (768d, SEMANTIC_SIMILARITY) y normaliza L2 cada vector.
-func (c *GeminiClient) EmbedTexts(ctx context.Context, texts []string) ([][]float32, error) {
+func (c *GeminiClient) EmbedTexts(ctx context.Context, texts []string) (res [][]float32, retErr error) {
 	if len(texts) == 0 {
 		return [][]float32{}, nil
 	}
+
+	ctx, span := startAISpan(ctx, "ai.embed", ProviderGemini, c.embedModel)
+	defer func() {
+		recordAIRequest(ctx, span, ProviderGemini, "embed", retErr)
+		span.End()
+	}()
 
 	dim := int32(EmbeddingDimensions)
 	out := make([][]float32, 0, len(texts))
@@ -182,7 +188,16 @@ func contradictionResponseSchema() *genai.Schema {
 }
 
 // DetectContradictions invoca gemini-2.5-flash con delimitadores anti-prompt injection y salida JSON estructurada.
-func (c *GeminiClient) DetectContradictions(ctx context.Context, req ContradictionRequest) (DetectionResponse, error) {
+func (c *GeminiClient) DetectContradictions(ctx context.Context, req ContradictionRequest) (outResp DetectionResponse, retErr error) {
+	ctx, span := startAISpan(ctx, "ai.detect_contradictions", ProviderGemini, c.genModel)
+	defer func() {
+		recordAIRequest(ctx, span, ProviderGemini, "detect", retErr)
+		if retErr == nil {
+			recordAITokens(ctx, ProviderGemini, c.genModel, outResp.Usage.InputTokens, outResp.Usage.OutputTokens)
+		}
+		span.End()
+	}()
+
 	systemPrompt, userPrompt := BuildDelimitedPrompt(req)
 	temp := float32(0)
 

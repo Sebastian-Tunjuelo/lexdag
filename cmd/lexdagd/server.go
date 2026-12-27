@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/ai"
@@ -16,6 +17,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/httpapi"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/observability"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/rag"
@@ -31,8 +33,7 @@ const (
 	httpIdleTimeout       = 60 * time.Second
 	httpMaxHeaderBytes    = 1 << 20
 	shutdownTimeout       = 10 * time.Second
-	workerPoolMaxConns    = 4
-	workerPoolIdleTime    = 4 * time.Minute
+	otelShutdownTimeout   = 5 * time.Second
 	workerPoolLifetime    = 30 * time.Minute
 )
 
@@ -74,16 +75,35 @@ func EnsureServerKey(ctx context.Context, store *postgres.PreTenantStore, priv e
 	return keyID, nil
 }
 
-// Run inicia el pool PostgreSQL, valida privilegios/clave de servidor y levanta el servidor HTTP
-// hasta que ctx sea cancelado (realizando apagado ordenado).
+// Run inicia telemetría OTel, pools PostgreSQL, valida privilegios/clave de servidor y levanta
+// el servidor HTTP hasta que ctx sea cancelado (apagado ordenado: HTTP -> Worker -> OTel -> DB).
 func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr string)) error {
+	otelProvider, err := observability.Setup(ctx, cfg.Observability)
+	if err != nil {
+		return err
+	}
+	shutdownOTel := func() error {
+		otelCtx, cancel := context.WithTimeout(context.Background(), otelShutdownTimeout)
+		defer cancel()
+		return otelProvider.Shutdown(otelCtx)
+	}
+	otelClosed := false
+	defer func() {
+		if !otelClosed {
+			_ = shutdownOTel()
+		}
+	}()
+
 	if logger == nil {
-		logger = slog.Default()
+		logger = observability.NewLogger(os.Stderr, cfg.LogLevel, otelProvider)
 	}
 
 	pool, err := postgres.NewPool(ctx, postgres.PoolConfig{
-		DSN:            cfg.AppDSN,
-		SimpleProtocol: cfg.DBSimpleProtocol,
+		DSN:             cfg.AppDSN,
+		MaxConns:        cfg.DBMaxConns,
+		MinConns:        0,
+		MaxConnIdleTime: cfg.DBMaxConnIdleTime,
+		SimpleProtocol:  cfg.DBSimpleProtocol,
 	})
 	if err != nil {
 		return err
@@ -94,11 +114,19 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		return err
 	}
 
+	workerMaxConns := cfg.WorkerDBMaxConns
+	if workerMaxConns <= 0 {
+		workerMaxConns = defaultWorkerDBMaxConns
+	}
+	workerIdleTime := cfg.DBMaxConnIdleTime
+	if workerIdleTime <= 0 {
+		workerIdleTime = defaultDBMaxConnIdleTime
+	}
 	workerDBPool, err := postgres.NewPool(ctx, postgres.PoolConfig{
 		DSN:             cfg.WorkerDSN,
-		MaxConns:        workerPoolMaxConns,
+		MaxConns:        workerMaxConns,
 		MinConns:        0,
-		MaxConnIdleTime: workerPoolIdleTime,
+		MaxConnIdleTime: workerIdleTime,
 		MaxConnLifetime: workerPoolLifetime,
 		SimpleProtocol:  cfg.DBSimpleProtocol,
 	})
@@ -110,6 +138,19 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 	if err := postgres.VerifyRoleSafety(ctx, workerDBPool); err != nil {
 		return err
 	}
+
+	poolMeter := postgres.DefaultPoolMeter(otelProvider.MeterProvider())
+	appPoolReg, err := postgres.RegisterPoolMetrics(poolMeter, "app", pool)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = appPoolReg.Unregister() }()
+
+	workerPoolReg, err := postgres.RegisterPoolMetrics(poolMeter, "worker", workerDBPool)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = workerPoolReg.Unregister() }()
 
 	keyID, err := EnsureServerKey(ctx, postgres.NewPreTenantStore(pool), cfg.SigningKey, time.Now().UTC())
 	if err != nil {
@@ -183,9 +224,11 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 	logger.Info("proveedor IA inicializado", slog.String("ai_provider", aiProvider), slog.String("embed_model", embedder.Model()), slog.String("gen_model", detector.Model()))
 
 	workerPool, err := outbox.NewWorkerPool(workerDBPool, cfg.SigningKey, outbox.WorkerConfig{
-		Concurrency: cfg.OutboxConcurrency,
-		LeaseTTL:    cfg.OutboxLeaseTTL,
-		Logger:      logger,
+		Concurrency:    cfg.OutboxConcurrency,
+		LeaseTTL:       cfg.OutboxLeaseTTL,
+		Logger:         logger,
+		TracerProvider: otelProvider.TracerProvider(),
+		MeterProvider:  otelProvider.MeterProvider(),
 	})
 	if err != nil {
 		return err
@@ -215,17 +258,25 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 	}
 
 	mcpEnabled := cfg.MCPEnabled
+	trustedHops := cfg.TrustedProxyHops
+	if trustedHops < 1 {
+		trustedHops = defaultTrustedProxyHops
+	}
 	apiSrv, err := httpapi.NewServer(httpapi.ServerConfig{
 		AllowedOrigins:   cfg.AllowedOrigins,
 		CookieSecure:     cfg.CookieSecure,
 		EnableDocs:       cfg.EnableDocs,
 		MCPEnabled:       &mcpEnabled,
-		MCPVersion:       "0.3.0-dev",
+		MCPVersion:       version,
 		MaxEvidenceBytes: cfg.MaxEvidenceBytes,
 		SearchSvc:        searchSvc,
+		Logger:           logger,
+		TracerProvider:   otelProvider.TracerProvider(),
+		MeterProvider:    otelProvider.MeterProvider(),
 		Proxy: httpapi.ProxyConfig{
 			SharedSecret:      cfg.ProxySharedSecret,
 			TrustProxyHeaders: cfg.TrustProxyHeaders,
+			TrustedHops:       trustedHops,
 		},
 	}, authSvc, repoSvc, evidenceSvc, prSvc)
 	if err != nil {
@@ -277,15 +328,24 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		logger.Info("iniciando apagado ordenado de lexdagd")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
+		// Orden estricto RF-5.6: (a) HTTP -> (b) WorkerPool -> (c) OTel -> (d) pools DB (via defer).
 		shutErr := httpSrv.Shutdown(shutdownCtx)
 		cancelWorker()
 		workerErr := <-workerDoneCh
 		httpErr := <-errCh
+		// Drenar OTel antes de desregistrar los callbacks de pgxpool.Stat() para incluir la última lectura.
+		otelErr := shutdownOTel()
+		otelClosed = true
+		_ = appPoolReg.Unregister()
+		_ = workerPoolReg.Unregister()
 		if shutErr != nil {
 			return fmt.Errorf("lexdagd: error en shutdown ordenado: %w", shutErr)
 		}
 		if workerErr != nil {
 			return fmt.Errorf("lexdagd: error en shutdown de outbox worker: %w", workerErr)
+		}
+		if otelErr != nil {
+			logger.Warn("error al drenar telemetría OTel durante apagado", slog.String("error", otelErr.Error()))
 		}
 		return httpErr
 	}

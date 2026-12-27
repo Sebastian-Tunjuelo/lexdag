@@ -2,13 +2,25 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 )
 
+// version se inyecta en tiempo de compilación mediante -ldflags="-X main.version=...".
+var version = "0.4.0-dev"
+
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == "healthcheck" {
+		if err := RunHealthcheckCommand(os.Args[2:], os.Getenv, os.Stderr); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err.Error())
+			os.Exit(1)
+		}
+		return
+	}
+
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -52,7 +64,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := Run(ctx, cfg, logger, nil); err != nil {
+	if err := Run(ctx, cfg, nil, nil); err != nil {
 		logger.Error("lexdagd terminó con error", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
