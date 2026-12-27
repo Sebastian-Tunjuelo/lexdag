@@ -149,6 +149,9 @@ func TestRF2_AIContractsAndGeminiClient(t *testing.T) {
 		if len(detResp.Findings) != 1 {
 			t.Fatalf("esperaba 1 hallazgo determinístico, obtuve %+v", detResp.Findings)
 		}
+		if detResp.Usage.InputTokens <= 0 || detResp.Usage.OutputTokens <= 0 {
+			t.Fatalf("FakeContradictionDetector debe poblar DetectionUsage: %+v", detResp.Usage)
+		}
 
 		// 5. GeminiClient contra servidor mock HTTP (verificando payload y clasificación de errores).
 		var (

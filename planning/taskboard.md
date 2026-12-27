@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-26.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `SPEC-13` (`v0.3` — Etapa 13) y `SPEC-14` (`v0.3` — Etapa 14) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. **`ADR-0001..ADR-0004` en estado `accepted`; `ADR-0005` y `ADR-0006` en estado `proposed`.** Siguiente paso: redactar y aprobar **`SPEC-15`** (Evaluación comparativa RAG: *Full-Context baseline* vs. FTS vs. Vector vs. RRF).
+**Corte del 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `SPEC-13` (`v0.3` — Etapa 13), `SPEC-14` (`v0.3` — Etapa 14) y `SPEC-15` (`v0.3` — Etapa 15) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. **`ADR-0001..ADR-0004` en estado `accepted`; `ADR-0005` y `ADR-0006` en estado `proposed`.** Siguiente etapa planificada: **`SPEC-16` (Servidor MCP `stdio` + `/mcp` y cierre de `P-3`).**
 
 ## Reglas del tablero
 
@@ -15,7 +15,7 @@
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Ninguna tarea `En curso` (`SPEC-14` completada; siguiente: `SPEC-15`) |
+| *(vacío)* | — | — | Ninguna tarea `En curso` (siguiente: redactar `SPEC-16`) |
 
 ---
 
@@ -29,7 +29,7 @@ Ninguna tarea bloqueada.
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Siguiente spec: redactar y aprobar `SPEC-15` (`v0.3` — Etapa 15) |
+| *(vacío)* | — | — | Próxima especificación JIT: `SPEC-16` (Servidor MCP y cierre de `P-3`) |
 
 ---
 
@@ -112,3 +112,8 @@ Ninguna tarea bloqueada.
 | ENG-141 | Paquete `internal/ai` (`google.golang.org/genai v1.85.0`, `pgvector-go v0.4.1`, `grpc v1.85.0`): `L2Normalize`, delimitación anti-*prompt injection*, `GeminiClient` (`gemini-embedding-001` 768d + `gemini-2.5-flash` JSON), fakes determinísticos CI y pruebas `RF-2` | 2026-12-26 |
 | ENG-142 | Paquete `internal/rag` (`ChunkClause`, indexación incremental idempotente fuera de TX, búsqueda `fts`/`vector`/RRF `k=60`, `ValidateAndNormalizeFindings` con `D-13` `warning` forzado, `PRAnalyzer`), extensión `pr.CheckFinding`/`TargetDocs` y pruebas `RF-3..RF-5` | 2026-12-26 |
 | ENG-143 | Endpoint `POST .../search` (`searchLimiter`, OpenAPI sin drift), `apiclient.Search`, CLI `lexdag search`, wiring `cmd/lexdagd` (`LEXDAG_AI_*`, retiro de `NoopRAGAnalyzer`), suite `RF-6..RF-8` (`-race`, Postgres 17 real), `govulncheck`/`golangci-lint` limpios y cierre atómico SDD | 2026-12-26 |
+| SPEC-15 | Aprobación humana de `SPEC-15` (Suite de Evaluación Comparativa RAG) | 2026-12-27 |
+| ENG-150 | Dataset evaluativo CC BY 4.0 (`datasets/eval-rag/`: 5 docs + 22 casos en `dev`/`held_out` incl. negativos difíciles y *prompt injection*), `eval.LoadDataset`, `eval.BuildStressCorpus` (`20..50` docs, PRNG determinístico) y pruebas `RF-1`/`RF-2` | 2026-12-27 |
+| ENG-151 | `rag.SnapshotRetriever` compartido (`PRAnalyzer` sin regresiones), `ai.FakeContradictionDetector` Usage determinístico, `eval.CountingEmbedder` y métricas puras (`Retrieval`/`Detection`/`Efficiency`, `rapid`) | 2026-12-27 |
+| ENG-152 | Orquestador `eval.Runner` (`full_context` particionado + repos aislados por estrategia), reportes JSON/Markdown en español, `EvaluateThresholds`, `lexdagd eval-rag` (*fail-closed*), receta `just eval-rag` y pruebas `RF-6`/`RF-7` | 2026-12-27 |
+| ENG-153 | Suite de integración PostgreSQL 17 real (`-race`, `FORCE RLS`, `SimpleProtocol`, aislamiento cross-tenant, `93.5%` ahorro tokens en `stress`, `0` críticos D-13, `0` PII en reportes), `just ci`/`test-integration`/`web-ci` limpios y cierre atómico SDD | 2026-12-27 |

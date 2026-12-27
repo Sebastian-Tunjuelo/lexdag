@@ -56,6 +56,15 @@ seed:
 seed:
     LEXDAG_ALLOW_DEMO_SEED=true LEXDAG_APP_DSN="{{app_dsn}}" LEXDAG_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_S3_REGION="{{s3_region}}" LEXDAG_S3_BUCKET="{{s3_bucket}}" LEXDAG_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go run ./cmd/lexdagd seed
 
+# Ejecuta la suite de evaluación comparativa RAG (full_context vs fts vs vector vs rrf) con proveedor fake y compuertas CI
+[windows]
+eval-rag:
+    $env:LEXDAG_ALLOW_EVAL = "true"; $env:LEXDAG_APP_DSN = "{{app_dsn}}"; go run ./cmd/lexdagd eval-rag --provider fake --check-thresholds
+
+[unix]
+eval-rag:
+    LEXDAG_ALLOW_EVAL=true LEXDAG_APP_DSN="{{app_dsn}}" go run ./cmd/lexdagd eval-rag --provider fake --check-thresholds
+
 # Detiene y elimina el entorno PostgreSQL 17 local junto con su volumen de datos
 db-down:
     docker compose down -v

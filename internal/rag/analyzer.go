@@ -13,10 +13,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/clause"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
-	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres"
-	"github.com/Sebastian-Tunjuelo/lexdag/internal/storage/postgres/db"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/pgvector/pgvector-go"
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
@@ -52,16 +49,13 @@ type AnalyzerConfig struct {
 	BatchSize         int
 }
 
-// PRAnalyzer implementa pr.RAGAnalyzer usando el pool lexdag_worker, indexación incremental,
-// recuperación RRF y validación estricta de salidas del ContradictionDetector.
+// PRAnalyzer implementa pr.RAGAnalyzer usando SnapshotRetriever bajo el pool lexdag_worker,
+// indexación incremental, recuperación RRF y validación estricta de salidas del ContradictionDetector.
 type PRAnalyzer struct {
-	workerPool        *pgxpool.Pool
-	embedder          ai.Embedder
+	retriever         *SnapshotRetriever
 	detector          ai.ContradictionDetector
-	indexer           *Indexer
 	maxChangedClauses int
 	topK              int
-	rrfK              int
 }
 
 // NewPRAnalyzer construye un PRAnalyzer listo para conectarse a pr.NewPRCheckRAGHandler.
@@ -75,7 +69,10 @@ func NewPRAnalyzer(workerPool *pgxpool.Pool, embedder ai.Embedder, detector ai.C
 	if detector == nil {
 		return nil, errors.New("rag: ContradictionDetector nulo")
 	}
-	indexer, err := NewIndexer(embedder, cfg.BatchSize)
+	retriever, err := NewSnapshotRetriever(workerPool, embedder, SearchConfig{
+		RRFK:      cfg.RRFK,
+		BatchSize: cfg.BatchSize,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -87,18 +84,11 @@ func NewPRAnalyzer(workerPool *pgxpool.Pool, embedder ai.Embedder, detector ai.C
 	if topK <= 0 {
 		topK = DefaultPRTopK
 	}
-	rrfK := cfg.RRFK
-	if rrfK <= 0 {
-		rrfK = DefaultRRFK
-	}
 	return &PRAnalyzer{
-		workerPool:        workerPool,
-		embedder:          embedder,
+		retriever:         retriever,
 		detector:          detector,
-		indexer:           indexer,
 		maxChangedClauses: maxChanged,
 		topK:              topK,
-		rrfK:              rrfK,
 	}, nil
 }
 
@@ -137,8 +127,11 @@ func (a *PRAnalyzer) Analyze(ctx context.Context, in pr.RAGAnalysisInput) (pr.RA
 		changed = changed[:a.maxChangedClauses]
 	}
 
-	snap := buildSnapshotIndexData(mergedDocs)
-	if len(snap.chunks) == 0 {
+	snap, stats, err := a.retriever.PrepareSnapshot(ctx, in.OrganizationID, in.RepoID, mergedDocs, true)
+	if err != nil {
+		return pr.RAGAnalysisResult{}, err
+	}
+	if stats.TotalChunks == 0 {
 		return pr.RAGAnalysisResult{
 			Status:   pr.CheckStatusPassed,
 			Findings: []pr.CheckFinding{},
@@ -146,127 +139,33 @@ func (a *PRAnalyzer) Analyze(ctx context.Context, in pr.RAGAnalysisInput) (pr.RA
 		}, nil
 	}
 
-	// Indexación incremental idempotente bajo lexdag_worker (TXs cortas, embeddings fuera de TX).
-	_, cachedVecs, err := a.indexer.ensureIndexedWithVectors(ctx, a.workerPool, in.OrganizationID, in.RepoID, snap.chunks)
-	if err != nil {
-		return pr.RAGAnalysisResult{}, err
-	}
-
-	// Construir índice directo (doc_key, clause_id) -> Clause para armar solicitudes al detector.
-	byKey := make(map[string]clause.Clause)
-	for docKey, doc := range mergedDocs {
-		if doc == nil {
-			continue
-		}
-		for _, c := range doc.Clauses {
-			byKey[clauseCompositeKey(docKey, c.ID)] = c
-		}
-	}
-
-	dims, err := embedDims32(a.embedder.Dimensions())
-	if err != nil {
-		return pr.RAGAnalysisResult{}, err
-	}
-
-	poolK := candidatePoolK(a.topK + 1)
 	var allRaw []ai.RawContradiction
-
 	for _, ch := range changed {
-		srcKey := clauseCompositeKey(ch.docKey, ch.clause.ID)
-		queryText := snap.firstChunk[srcKey]
-		if queryText == "" {
-			queryText = strings.TrimSpace(ch.clause.NormalizedHeading + "\n\n" + ch.clause.NormalizedBody)
+		srcInput := ai.ClauseInput{
+			DocKey:   ch.docKey,
+			ClauseID: ch.clause.ID,
+			Heading:  ch.clause.NormalizedHeading,
+			Body:     ch.clause.NormalizedBody,
+		}
+		hits, retErr := a.retriever.RetrieveForClause(ctx, snap, srcInput, ModeHybrid, a.topK)
+		if retErr != nil {
+			return pr.RAGAnalysisResult{}, retErr
 		}
 
-		chHash := dag.HashClauseV1(ch.clause.ID, ch.clause.NormalizedHeading, ch.clause.NormalizedBody)
-		normQ, ok := cachedVecs[chunkKey{clauseHash: chHash, chunkIndex: 0}]
-		if !ok {
-			qVecs, embErr := a.embedder.EmbedTexts(ctx, []string{queryText})
-			if embErr != nil {
-				return pr.RAGAnalysisResult{}, embErr
-			}
-			if len(qVecs) != 1 {
-				return pr.RAGAnalysisResult{}, fmt.Errorf("rag: respuesta inválida de EmbedTexts para cláusula cambiada")
-			}
-			var normErr error
-			normQ, normErr = ai.L2Normalize(qVecs[0], a.embedder.Dimensions())
-			if normErr != nil {
-				return pr.RAGAnalysisResult{}, normErr
-			}
-		}
-		qVecText := pgvector.NewVector(normQ).String()
-		ftsOrQuery := buildFTSOrQuery(queryText)
-
-		var (
-			vecRows []db.SearchEmbeddingsVectorExactRow
-			ftsRows []db.SearchEmbeddingsFTSRow
-		)
-		if txErr := postgres.WithTenantTx(ctx, a.workerPool, in.OrganizationID, func(txCtx context.Context, q *db.Queries) error {
-			var qErr error
-			vecRows, qErr = q.SearchEmbeddingsVectorExact(txCtx, db.SearchEmbeddingsVectorExactParams{
-				QueryEmbedding: qVecText,
-				OrganizationID: in.OrganizationID,
-				RepoID:         in.RepoID,
-				Model:          a.embedder.Model(),
-				Dimensions:     dims,
-				TaskType:       a.embedder.TaskType(),
-				ClauseHashes:   snap.activeHashes,
-				LimitCount:     poolK,
-			})
-			if qErr != nil {
-				return qErr
-			}
-			if ftsOrQuery != "" {
-				ftsRows, qErr = q.SearchEmbeddingsFTS(txCtx, db.SearchEmbeddingsFTSParams{
-					QueryText:      ftsOrQuery,
-					OrganizationID: in.OrganizationID,
-					RepoID:         in.RepoID,
-					Model:          a.embedder.Model(),
-					Dimensions:     dims,
-					TaskType:       a.embedder.TaskType(),
-					ClauseHashes:   snap.activeHashes,
-					LimitCount:     poolK,
-				})
-				if qErr != nil {
-					return qErr
-				}
-			}
-			return nil
-		}); txErr != nil {
-			return pr.RAGAnalysisResult{}, txErr
-		}
-
-		fused := FuseRRF(expandFTSRows(ftsRows, snap.hashToRefs), expandVectorRows(vecRows, snap.hashToRefs), a.rrfK, a.topK+1)
-		candidates := make([]ai.ClauseInput, 0, a.topK)
-		for _, h := range fused {
-			if h.DocKey == ch.docKey && h.ClauseID == ch.clause.ID {
-				continue
-			}
-			targetClause, ok := byKey[clauseCompositeKey(h.DocKey, h.ClauseID)]
+		candidates := make([]ai.ClauseInput, 0, len(hits))
+		for _, h := range hits {
+			cand, ok := snap.clauseInputFor(h.DocKey, h.ClauseID)
 			if !ok {
 				continue
 			}
-			candidates = append(candidates, ai.ClauseInput{
-				DocKey:   h.DocKey,
-				ClauseID: targetClause.ID,
-				Heading:  targetClause.NormalizedHeading,
-				Body:     targetClause.NormalizedBody,
-			})
-			if len(candidates) >= a.topK {
-				break
-			}
+			candidates = append(candidates, cand)
 		}
 		if len(candidates) == 0 {
 			continue
 		}
 
 		detResp, detErr := a.detector.DetectContradictions(ctx, ai.ContradictionRequest{
-			Source: ai.ClauseInput{
-				DocKey:   ch.docKey,
-				ClauseID: ch.clause.ID,
-				Heading:  ch.clause.NormalizedHeading,
-				Body:     ch.clause.NormalizedBody,
-			},
+			Source:     srcInput,
 			Candidates: candidates,
 		})
 		if detErr != nil {

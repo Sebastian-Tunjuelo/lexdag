@@ -20,3 +20,4 @@
 | [`SPEC-12`](./SPEC-12-ui-web-minima-gobernanza-hitl.md) | UI Web Mínima de Gobernanza HITL (*Warm Paper* Base) | **Implementada** | `v0.2` — Etapa 12 | `ENG-120`, `ENG-121`, `ENG-122`, `ENG-123` |
 | [`SPEC-13`](./SPEC-13-outbox-transaccional-y-worker-pool.md) | Outbox Transaccional y Worker Pool Resiliente | **Implementada** | `v0.3` — Etapa 13 | `ENG-130`, `ENG-131`, `ENG-132`, `ENG-133` |
 | [`SPEC-14`](./SPEC-14-rag-hibrido-y-deteccion-contradicciones.md) | Motor RAG Híbrido y Detección Asistida de Contradicciones | **Implementada** | `v0.3` — Etapa 14 | `ENG-140`, `ENG-141`, `ENG-142`, `ENG-143` |
+| [`SPEC-15`](./SPEC-15-evaluacion-comparativa-rag.md) | Suite de Evaluación Comparativa RAG (*Full-Context Baseline* vs. FTS vs. Vector vs. RRF) | **Implementada** | `v0.3` — Etapa 15 | `ENG-150`, `ENG-151`, `ENG-152`, `ENG-153` |

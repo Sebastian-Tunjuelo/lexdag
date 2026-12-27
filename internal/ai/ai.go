@@ -33,10 +33,10 @@ type Embedder interface {
 
 // ClauseInput describe una cláusula contractual enviada como dato no confiable al detector.
 type ClauseInput struct {
-	DocKey   string
-	ClauseID string
-	Heading  string
-	Body     string
+	DocKey   string `json:"doc_key"`
+	ClauseID string `json:"clause_id"`
+	Heading  string `json:"heading"`
+	Body     string `json:"body"`
 }
 
 // ContradictionRequest agrupa la cláusula origen y las candidatas recuperadas por RAG.

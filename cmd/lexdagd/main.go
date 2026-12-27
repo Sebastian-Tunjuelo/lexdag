@@ -38,6 +38,14 @@ func main() {
 		return
 	}
 
+	if len(os.Args) >= 2 && os.Args[1] == "eval-rag" {
+		if err := RunEvalRAGCommand(ctx, os.Args[2:], os.Getenv, os.Stdout); err != nil {
+			logger.Error("comando eval-rag falló", slog.String("error", err.Error()))
+			os.Exit(1)
+		}
+		return
+	}
+
 	cfg, err := LoadConfig(os.Getenv)
 	if err != nil {
 		logger.Error("configuración inválida de arranque", slog.String("error", err.Error()))

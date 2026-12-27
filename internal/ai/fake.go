@@ -2,10 +2,13 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"hash/fnv"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/runes"
 	"golang.org/x/text/transform"
@@ -139,18 +142,39 @@ func (f *FakeContradictionDetector) Model() string {
 }
 
 // DetectContradictions ejecuta Fn si está configurada; si no, aplica la heurística de plazos incompatibles.
+// Rellena DetectionUsage determinísticamente sobre el prompt delimitado real y el JSON de hallazgos.
 func (f *FakeContradictionDetector) DetectContradictions(ctx context.Context, req ContradictionRequest) (DetectionResponse, error) {
 	if err := ctx.Err(); err != nil {
 		return DetectionResponse{}, err
 	}
+	start := time.Now()
+	sysPrompt, userPrompt := BuildDelimitedPrompt(req)
+	inTokens := estimateFakeTokens(sysPrompt) + estimateFakeTokens(userPrompt)
+
 	if f != nil && f.Fn != nil {
-		return DetectionResponse{Findings: f.Fn(req)}, nil
+		findings := f.Fn(req)
+		return DetectionResponse{
+			Findings: findings,
+			Usage: DetectionUsage{
+				InputTokens:  inTokens,
+				OutputTokens: estimateFindingsTokens(findings),
+				Latency:      time.Since(start),
+			},
+		}, nil
 	}
 
 	srcText := joinHeadingBody(req.Source)
 	srcDurations := extractDurations(srcText)
 	if len(srcDurations) == 0 {
-		return DetectionResponse{Findings: []RawContradiction{}}, nil
+		findings := []RawContradiction{}
+		return DetectionResponse{
+			Findings: findings,
+			Usage: DetectionUsage{
+				InputTokens:  inTokens,
+				OutputTokens: estimateFindingsTokens(findings),
+				Latency:      time.Since(start),
+			},
+		}, nil
 	}
 	srcTokens := meaningfulTokenSet(srcText)
 
@@ -191,7 +215,38 @@ func (f *FakeContradictionDetector) DetectContradictions(ctx context.Context, re
 			}
 		}
 	}
-	return DetectionResponse{Findings: findings}, nil
+	if findings == nil {
+		findings = []RawContradiction{}
+	}
+	return DetectionResponse{
+		Findings: findings,
+		Usage: DetectionUsage{
+			InputTokens:  inTokens,
+			OutputTokens: estimateFindingsTokens(findings),
+			Latency:      time.Since(start),
+		},
+	}, nil
+}
+
+func estimateFakeTokens(s string) int {
+	n := utf8.RuneCountInString(s)
+	if n == 0 {
+		return 0
+	}
+	return (n + 3) / 4
+}
+
+func estimateFindingsTokens(findings []RawContradiction) int {
+	if findings == nil {
+		findings = []RawContradiction{}
+	}
+	raw, err := json.Marshal(struct {
+		Findings []RawContradiction `json:"findings"`
+	}{Findings: findings})
+	if err != nil {
+		return 0
+	}
+	return estimateFakeTokens(string(raw))
 }
 
 type durationHit struct {
