@@ -22,11 +22,26 @@ export type SyncResult = components["schemas"]["SyncResult"];
 export type MergePRResponse = components["schemas"]["MergePRResponse"];
 export type DocumentSnapshot = components["schemas"]["DocumentSnapshot"];
 export type ClauseSnapshot = components["schemas"]["ClauseSnapshot"];
+export type TermSnapshot = components["schemas"]["TermSnapshot"];
+export type DanglingRefResponse = components["schemas"]["DanglingRefResponse"];
 export type ParseOutputBody = components["schemas"]["ParseOutputBody"];
 export type TreeConflict = components["schemas"]["TreeConflict"];
+export type BranchSummary = components["schemas"]["BranchSummary"];
+export type TreeManifest = components["schemas"]["TreeManifest"];
+export type TreeDocumentMeta = components["schemas"]["TreeDocumentMeta"];
+export type RulesSnapshot = components["schemas"]["RulesSnapshot"];
+export type RuleSnapshot = components["schemas"]["RuleSnapshot"];
+export type DocumentBlameReport = components["schemas"]["DocumentBlameReport"];
+export type ClauseBlameEntry = components["schemas"]["ClauseBlameEntry"];
+export type CommitSummary = components["schemas"]["CommitSummary"];
+export type CommitDetail = components["schemas"]["CommitDetail"];
+export type CommitVerifyReport = components["schemas"]["CommitVerifyReport"];
+export type SearchOutput = components["schemas"]["SearchOutput"];
+export type SearchHit = components["schemas"]["SearchHit"];
 
 export type PRStatusFilter = "open" | "merged" | "closed" | "all";
 export type ReviewDecision = "approved" | "changes_requested";
+export type SearchMode = "hybrid" | "fts" | "vector";
 
 const MUTATION_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 
@@ -149,17 +164,194 @@ export async function logout(): Promise<void> {
   }
 }
 
-export async function listRepos(orgId: string): Promise<RepoSummary[]> {
+export async function listRepos(
+  orgId: string,
+  includeArchived = false,
+): Promise<RepoSummary[]> {
   const { data, error, response } = await apiClient.GET(
     "/api/v1/orgs/{orgId}/repos",
     {
-      params: { path: { orgId } },
+      params: {
+        path: { orgId },
+        query: includeArchived ? { include_archived: true } : undefined,
+      },
     },
   );
   if (error || !data) {
     handleError(response.status, error);
   }
   return data.items ?? [];
+}
+
+export async function getRepo(
+  orgId: string,
+  repoId: string,
+): Promise<RepoSummary> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/v1/orgs/{orgId}/repos/{repoId}",
+    {
+      params: { path: { orgId, repoId } },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data;
+}
+
+export async function listBranches(
+  orgId: string,
+  repoId: string,
+): Promise<BranchSummary[]> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches",
+    {
+      params: { path: { orgId, repoId } },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data.items ?? [];
+}
+
+export async function getBranchTree(
+  orgId: string,
+  repoId: string,
+  branch: string,
+): Promise<TreeManifest> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/tree",
+    {
+      params: { path: { orgId, repoId, branch } },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data;
+}
+
+export async function getBranchRules(
+  orgId: string,
+  repoId: string,
+  branch: string,
+): Promise<RulesSnapshot> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/rules",
+    {
+      params: { path: { orgId, repoId, branch } },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data;
+}
+
+export async function getDocumentBlame(
+  orgId: string,
+  repoId: string,
+  branch: string,
+  docKey: string,
+  options?: { clauseId?: string; limit?: number },
+): Promise<DocumentBlameReport> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/v1/orgs/{orgId}/repos/{repoId}/branches/{branch}/documents/{docKey}/blame",
+    {
+      params: {
+        path: { orgId, repoId, branch, docKey },
+        query: {
+          clause_id: options?.clauseId || undefined,
+          limit: options?.limit,
+        },
+      },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data;
+}
+
+export async function listCommits(
+  orgId: string,
+  repoId: string,
+  options?: { branch?: string; limit?: number },
+): Promise<CommitSummary[]> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/v1/orgs/{orgId}/repos/{repoId}/commits",
+    {
+      params: {
+        path: { orgId, repoId },
+        query: {
+          branch: options?.branch || undefined,
+          limit: options?.limit,
+        },
+      },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data.items ?? [];
+}
+
+export async function getCommit(
+  orgId: string,
+  repoId: string,
+  commitHash: string,
+): Promise<CommitDetail> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/v1/orgs/{orgId}/repos/{repoId}/commits/{commitHash}",
+    {
+      params: { path: { orgId, repoId, commitHash } },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data;
+}
+
+export async function verifyCommit(
+  orgId: string,
+  repoId: string,
+  commitHash: string,
+): Promise<CommitVerifyReport> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/v1/orgs/{orgId}/repos/{repoId}/commits/{commitHash}/verify",
+    {
+      params: { path: { orgId, repoId, commitHash } },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data;
+}
+
+export async function searchClauses(
+  orgId: string,
+  repoId: string,
+  input: { query: string; branch?: string; mode?: SearchMode; limit?: number },
+): Promise<SearchOutput> {
+  const { data, error, response } = await apiClient.POST(
+    "/api/v1/orgs/{orgId}/repos/{repoId}/search",
+    {
+      params: { path: { orgId, repoId } },
+      body: {
+        query: input.query,
+        branch: input.branch,
+        mode: input.mode,
+        limit: input.limit,
+      },
+    },
+  );
+  if (error || !data) {
+    handleError(response.status, error);
+  }
+  return data;
 }
 
 export async function listPRs(

@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`) y `v0.3` (`SPEC-13..SPEC-16`) completados.** `P-1` cerrado (`D-16`), `P-2` cerrado (`D-17`) y `P-3` cerrado (`D-18`) en `.agents/CONTEXT.md` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en estado `accepted`.** Siguiente paso: **redacción de `SPEC-17` (inicio del hito `v1.0` — OpenTelemetry y despliegue).**
+**Corte del 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`), `SPEC-17` y `SPEC-18` (`v1.0` — Observabilidad OTel, despliegue cloud y visor editorial completo *Warm Paper*) completados.** `P-1` cerrado (`D-16`), `P-2` cerrado (`D-17`) y `P-3` cerrado (`D-18`) en `.agents/CONTEXT.md` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en estado `accepted`.** Siguiente paso: redactar y aprobar `SPEC-19` (`v1.0` — Editor CodeMirror 6 y mutaciones editoriales en `web/`).
 
 ## Reglas del tablero
 
@@ -15,7 +15,7 @@
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Ninguna tarea `En curso` (hito `v0.3` completado; siguiente paso: `SPEC-17` para `v1.0`) |
+| *(vacío)* | — | — | Ninguna tarea `En curso` (siguiente paso: redactar y aprobar `SPEC-19`) |
 
 ---
 
@@ -29,7 +29,7 @@ Ninguna tarea bloqueada.
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(pendiente de redactar `SPEC-17`)* | — | — | Consultar `planning/pbp-development.md` §2 para el roadmap de `v1.0` (`SPEC-17..SPEC-20`) |
+| SPEC-19 | Redacción y aprobación humana de `SPEC-19` (Editor CodeMirror 6 y mutaciones editoriales en `web/`) | `SPEC-18` implementada | Sin redactar |
 
 ---
 
@@ -122,3 +122,12 @@ Ninguna tarea bloqueada.
 | ENG-161 | 6 herramientas MCP (`search_clauses`, `get_clause`, `get_pr_status`, `create_draft_commit`, `open_pull_request`, `attach_clause_citation`), 4 recursos/plantillas `lexdag://` y pruebas unitarias `RF-1..RF-4` | 2026-12-27 |
 | ENG-162 | Extensiones `internal/apiclient` (`Healthz`, `GetBranchDocument`, `GetBranchRules`), `lexdag mcp serve` (`stdio` + warmup `/healthz`), `/mcp` Stateless en `chi` (`RequireMCPAgentAuth` + `MCPRateLimiter`) y `LEXDAG_MCP_ENABLED` en `cmd/lexdagd` | 2026-12-27 |
 | ENG-163 | Integración Postgres 17 real (`-race`, `RF-5..RF-8`: `CommandTransport`, `401`/`403`/`405`/`413`/`429`/`404`, flujo borrador + `403 AGENT_ACTION_FORBIDDEN` en `approve`/`merge` + `VerifyOrgAuditChain`, degradación/revocación en vivo, cross-tenant `FORCE RLS`), docs MCP Inspector, `ADR-0005`/`ADR-0006` → `accepted` y cierre `P-3` → `D-18` | 2026-12-27 |
+| ENG-170 | Paquete `internal/observability` (OTel v1.48.0 OTLP/HTTP, modo no-op, `Shutdown`, `slog.NewMultiHandler` correlacionado + redacción anti-PII) y `govulncheck` limpio | 2026-12-27 |
+| ENG-171 | Instrumentación `otelhttp` (`chi`), `RequestLogger`, Outbox, RAG/IA, MCP, Merge Gates y `pgxpool.Stat()` (0 SQL) con tests unitarios `RF-3`/`RF-4` en verde | 2026-12-27 |
+| ENG-172 | Endurecimiento cloud (`PORT`, `-pooler.` *fail-fast*, *cold start* `pingWithRetry`, `LEXDAG_TRUSTED_PROXY_HOPS`, `lexdagd healthcheck`, shutdown `HTTP→Worker→OTel→DB`), `Dockerfile` distroless `nonroot`, `.dockerignore`, `render.yaml`, `deploy/neon/roles-template.sql`, `otel-lgtm` y `docs/DESPLIEGUE.md` | 2026-12-27 |
+| ENG-173 | Integración `RF-7` (Postgres 17 `:5434` + MinIO `:9002` perfil R2 `region=auto` + OTLP/HTTP sin PII/secretos + `SimpleProtocol`, `-race`), `docker build` `nonroot` + job CI `docker`, `.env.example`/`justfile`/`README.md`, `just ci`/`just test-integration`/`just web-ci` en verde y cierre atómico SDD | 2026-12-27 |
+| SPEC-18 | Aprobación e implementación de `SPEC-18` (Visor Editorial Completo *Warm Paper* e Historial en `web/`) | 2026-12-27 |
+| ENG-180 | `@tanstack/react-router` basado en código (10 rutas, redirección compatible `SPEC-12`, retiro de `url-state.ts`), cliente HTTP ampliado sobre `schema.d.ts` sin drift, etiquetas `utils.ts`, `workspace-context.tsx` y `TopBar` editorial | 2026-12-27 |
+| ENG-181 | `ReposIndexPage` (filtro archivados), `EditorialSidebar` colapsable + `BranchWorkspaceLayout`, `DocumentViewerPage` (*Warm Paper*, `terms:`, `#preambulo` vía Go cacheado, refs cruzadas/rotas, `?clause=`) y `RulesViewerPage` | 2026-12-27 |
+| ENG-182 | `DocumentBlamePanel` (modo documento y línea temporal estructural por cláusula), `CommitHistoryPage` (verificación Ed25519 solo bajo demanda) y `SearchClausesPage` (consulta local, submit explícito) | 2026-12-27 |
+| ENG-183 | `PRWorkspacePage` preservando HITL `SPEC-12` (`rag_contradictions`), suite `Vitest` `RF-1..RF-7` (`18/18 PASS`), `just web-ci`/`check-spec`/`check-guardrails`/`sqlc vet`/`golangci-lint`/`go test -race ./...` en verde y cierre atómico SDD | 2026-12-27 |

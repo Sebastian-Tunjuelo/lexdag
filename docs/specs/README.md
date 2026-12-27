@@ -22,3 +22,5 @@
 | [`SPEC-14`](./SPEC-14-rag-hibrido-y-deteccion-contradicciones.md) | Motor RAG Híbrido y Detección Asistida de Contradicciones | **Implementada** | `v0.3` — Etapa 14 | `ENG-140`, `ENG-141`, `ENG-142`, `ENG-143` |
 | [`SPEC-15`](./SPEC-15-evaluacion-comparativa-rag.md) | Suite de Evaluación Comparativa RAG (*Full-Context Baseline* vs. FTS vs. Vector vs. RRF) | **Implementada** | `v0.3` — Etapa 15 | `ENG-150`, `ENG-151`, `ENG-152`, `ENG-153` |
 | [`SPEC-16`](./SPEC-16-servidor-mcp-dual.md) | Servidor MCP Dual (`stdio` + `/mcp` Stateless), 6 Herramientas, Recursos `lexdag://` y Cierre de `P-3` | **Implementada** | `v0.3` — Etapa 16 | `ENG-160`, `ENG-161`, `ENG-162`, `ENG-163` |
+| [`SPEC-17`](./SPEC-17-observabilidad-otel-y-despliegue-cloud.md) | Observabilidad OpenTelemetry, `Dockerfile` Multi-Stage y Despliegue Cloud Free-Tier | **Implementada** | `v1.0` — Etapa 17 | `ENG-170`, `ENG-171`, `ENG-172`, `ENG-173` |
+| [`SPEC-18`](./SPEC-18-visor-editorial-warm-paper-e-historial.md) | Visor Editorial Completo *Warm Paper* e Historial (`web/`) | **Implementada** | `v1.0` — Etapa 18 | `ENG-180`, `ENG-181`, `ENG-182`, `ENG-183` |

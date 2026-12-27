@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import { createMemoryHistory } from "@tanstack/react-router";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
@@ -84,7 +85,9 @@ describe("RF-2: cliente HTTP CSRF, sesión opaca y ciclo de login/logout/401", (
     vi.stubGlobal("fetch", fetchMock);
 
     const user = userEvent.setup();
-    renderWithQuery(<App />);
+    renderWithQuery(
+      <App history={createMemoryHistory({ initialEntries: ["/"] })} />,
+    );
 
     expect(await screen.findByRole("heading", { name: /Iniciar sesión/i })).toBeInTheDocument();
     expect(screen.getByText(/No constituye asesoría legal/i)).toBeInTheDocument();
@@ -137,7 +140,9 @@ describe("RF-2: cliente HTTP CSRF, sesión opaca y ciclo de login/logout/401", (
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    renderWithQuery(<App />);
+    renderWithQuery(
+      <App history={createMemoryHistory({ initialEntries: ["/"] })} />,
+    );
 
     expect(await screen.findByText(/expirado o fue revocada/i)).toBeInTheDocument();
     expect(reposAttempts).toBeGreaterThanOrEqual(1);

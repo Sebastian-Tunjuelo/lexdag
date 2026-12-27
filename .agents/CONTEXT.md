@@ -1,12 +1,12 @@
 # `lexdag` — Contexto raíz del proyecto
 
-> **Estado del proyecto al 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`) y `v0.3` (`SPEC-13..SPEC-16`) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`; `P-3` cerrado y promovido a `D-18` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en `accepted`.** Siguiente paso: redactar y aprobar `SPEC-17` (inicio del hito `v1.0` — Observabilidad OTel y despliegue cloud).
+> **Estado del proyecto al 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`), `SPEC-17` y `SPEC-18` (`v1.0` — Observabilidad OTel, despliegue cloud y visor editorial completo *Warm Paper* en `web/`) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`; `P-3` cerrado y promovido a `D-18` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en `accepted`.** Siguiente paso: redactar y aprobar `SPEC-19` (`v1.0` — Editor CodeMirror 6 y mutaciones editoriales en `web/`).
 >
 > **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-18`), pendientes (ninguno abierto) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
 >
 > Estados: **Decidido** (vinculante) · **Propuesto** (vigente a falta de confirmación) · **Pendiente** (requiere decisión humana).
 >
-> Última actualización: 2026-12-27 (Cierre de `v0.3` / `SPEC-16` — Servidor MCP dual `stdio` + `/mcp` Stateless, cierre de `P-3` → `D-18` y promoción de `ADR-0005` y `ADR-0006` a `accepted`).
+> Última actualización: 2026-12-27 (Cierre de `SPEC-18` — Visor Editorial Completo *Warm Paper* e Historial en `web/` con `@tanstack/react-router`, sin cambios en backend Go ni en `openapi.json`).
 
 ---
 

@@ -1,52 +1,179 @@
-import { Building2, FolderGit2, LogOut, ShieldCheck } from "lucide-react";
-import type { MembershipSummary, RepoSummary } from "@/lib/api/client";
-import { roleLabel } from "@/lib/utils";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Building2,
+  FileText,
+  FolderGit2,
+  GitPullRequest,
+  History,
+  LogOut,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
+import { listRepos } from "@/lib/api/client";
+import { useWorkspace } from "@/lib/workspace-context";
+import { cn, roleLabel } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-interface TopBarProps {
-  displayName: string;
-  memberships: MembershipSummary[];
-  selectedOrgId: string | null;
-  activeRole?: string;
-  repos: RepoSummary[];
-  reposLoading: boolean;
-  selectedRepoId: string | null;
-  loggingOut: boolean;
-  onSelectOrg: (orgId: string) => void;
-  onSelectRepo: (repoId: string) => void;
-  onLogout: () => void;
+function parseActiveRouteContext(pathname: string): {
+  orgId: string | null;
+  repoId: string | null;
+  branch: string | null;
+  section: "docs" | "prs" | "history" | "search" | "repos" | null;
+} {
+  const orgMatch = pathname.match(/^\/orgs\/([^/]+)/);
+  const orgId = orgMatch?.[1] ? decodeURIComponent(orgMatch[1]) : null;
+  const repoMatch = pathname.match(/^\/orgs\/[^/]+\/repos\/([^/]+)/);
+  const repoId = repoMatch?.[1] ? decodeURIComponent(repoMatch[1]) : null;
+  const branchMatch = pathname.match(
+    /^\/orgs\/[^/]+\/repos\/[^/]+\/branches\/([^/]+)/,
+  );
+  const branch = branchMatch?.[1] ? decodeURIComponent(branchMatch[1]) : null;
+
+  let section: "docs" | "prs" | "history" | "search" | "repos" | null = null;
+  if (/\/branches\/[^/]+\/(docs|rules)(\/|$)/.test(pathname)) {
+    section = "docs";
+  } else if (/\/prs(\/|$)/.test(pathname)) {
+    section = "prs";
+  } else if (/\/branches\/[^/]+\/history(\/|$)/.test(pathname)) {
+    section = "history";
+  } else if (/\/branches\/[^/]+\/search(\/|$)/.test(pathname)) {
+    section = "search";
+  } else if (/^\/orgs\/[^/]+\/repos\/?$/.test(pathname)) {
+    section = "repos";
+  }
+
+  return { orgId, repoId, branch, section };
 }
 
-export function TopBar({
-  displayName,
-  memberships,
-  selectedOrgId,
-  activeRole,
-  repos,
-  reposLoading,
-  selectedRepoId,
-  loggingOut,
-  onSelectOrg,
-  onSelectRepo,
-  onLogout,
-}: TopBarProps) {
+export function TopBar() {
+  const { session, loggingOut, onLogout, clearOrgCache } = useWorkspace();
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const ctx = parseActiveRouteContext(location.pathname);
+  const memberships = session.memberships ?? [];
+  const selectedOrgId =
+    memberships.find((m) => m.organization_id === ctx.orgId)?.organization_id ??
+    memberships[0]?.organization_id ??
+    null;
   const activeMembership = memberships.find(
     (m) => m.organization_id === selectedOrgId,
   );
+  const activeRole = activeMembership?.role;
+
+  const reposQuery = useQuery({
+    queryKey: ["repos", selectedOrgId, false],
+    queryFn: () => listRepos(selectedOrgId as string, false),
+    enabled: Boolean(selectedOrgId),
+  });
+
+  const repos = reposQuery.data ?? [];
+  const selectedRepoId = ctx.repoId;
+  const activeRepo = repos.find((r) => r.id === selectedRepoId) ?? null;
+  const activeBranch = ctx.branch ?? activeRepo?.default_branch ?? "main";
+
+  const handleSelectOrg = (nextOrgId: string) => {
+    if (!nextOrgId || nextOrgId === selectedOrgId) return;
+    if (selectedOrgId) {
+      clearOrgCache(selectedOrgId);
+    }
+    void navigate({
+      to: "/orgs/$orgId/repos",
+      params: { orgId: nextOrgId },
+      search: {},
+    });
+  };
+
+  const handleSelectRepo = (nextRepoId: string) => {
+    if (!selectedOrgId) return;
+    if (!nextRepoId) {
+      void navigate({
+        to: "/orgs/$orgId/repos",
+        params: { orgId: selectedOrgId },
+        search: {},
+      });
+      return;
+    }
+    const targetRepo = repos.find((r) => r.id === nextRepoId);
+    const targetBranch = targetRepo?.default_branch ?? "main";
+    if (ctx.section === "prs") {
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/prs",
+        params: { orgId: selectedOrgId, repoId: nextRepoId },
+        search: {},
+      });
+    } else if (ctx.section === "history") {
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/branches/$branch/history",
+        params: {
+          orgId: selectedOrgId,
+          repoId: nextRepoId,
+          branch: targetBranch,
+        },
+        search: {},
+      });
+    } else if (ctx.section === "search") {
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/branches/$branch/search",
+        params: {
+          orgId: selectedOrgId,
+          repoId: nextRepoId,
+          branch: targetBranch,
+        },
+        search: {},
+      });
+    } else {
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/branches/$branch/docs",
+        params: {
+          orgId: selectedOrgId,
+          repoId: nextRepoId,
+          branch: targetBranch,
+        },
+      });
+    }
+  };
+
+  const navItemClass = (active: boolean) =>
+    cn(
+      "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]",
+      active
+        ? "bg-[#1E3A5F] text-white"
+        : "text-[#545863] hover:bg-[#EFEAE0] hover:text-[#1E2028]",
+    );
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#C8C0B2] bg-[#FAF8F4]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 pr-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#C8C0B2] bg-[#F3EFE7] text-[#1E3A5F]">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="font-serif text-xl font-semibold tracking-tight text-[#1E2028]">
-              lexdag
-            </span>
-          </div>
+          {selectedOrgId ? (
+            <Link
+              to="/orgs/$orgId/repos"
+              params={{ orgId: selectedOrgId }}
+              className="flex items-center gap-2 pr-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]"
+            >
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#C8C0B2] bg-[#F3EFE7] text-[#1E3A5F]">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="font-serif text-xl font-semibold tracking-tight text-[#1E2028]">
+                lexdag
+              </span>
+            </Link>
+          ) : (
+            <Link
+              to="/"
+              className="flex items-center gap-2 pr-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]"
+            >
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#C8C0B2] bg-[#F3EFE7] text-[#1E3A5F]">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="font-serif text-xl font-semibold tracking-tight text-[#1E2028]">
+                lexdag
+              </span>
+            </Link>
+          )}
 
           <div className="flex items-center gap-1.5">
             <Building2
@@ -54,23 +181,23 @@ export function TopBar({
               aria-hidden="true"
             />
             {memberships.length > 1 ? (
-              <label className="sr-only" htmlFor="org-selector">
-                Organización activa
-              </label>
-            ) : null}
-            {memberships.length > 1 ? (
-              <select
-                id="org-selector"
-                value={selectedOrgId ?? ""}
-                onChange={(e) => onSelectOrg(e.target.value)}
-                className="h-8 rounded-md border border-[#8F8677] bg-white px-2.5 text-sm text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
-              >
-                {memberships.map((m) => (
-                  <option key={m.organization_id} value={m.organization_id}>
-                    {m.org_name}
-                  </option>
-                ))}
-              </select>
+              <>
+                <label className="sr-only" htmlFor="org-selector">
+                  Organización activa
+                </label>
+                <select
+                  id="org-selector"
+                  value={selectedOrgId ?? ""}
+                  onChange={(e) => handleSelectOrg(e.target.value)}
+                  className="h-8 rounded-md border border-[#8F8677] bg-white px-2.5 text-sm text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
+                >
+                  {memberships.map((m) => (
+                    <option key={m.organization_id} value={m.organization_id}>
+                      {m.org_name}
+                    </option>
+                  ))}
+                </select>
+              </>
             ) : (
               <span className="text-sm font-medium text-[#1E2028]">
                 {activeMembership?.org_name ?? "Sin organización"}
@@ -94,31 +221,95 @@ export function TopBar({
             <select
               id="repo-selector"
               value={selectedRepoId ?? ""}
-              onChange={(e) => onSelectRepo(e.target.value)}
-              disabled={reposLoading || repos.length === 0}
-              className="h-8 max-w-[260px] rounded-md border border-[#8F8677] bg-white px-2.5 text-sm text-[#1E2028] disabled:bg-[#F3EFE7] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
+              onChange={(e) => handleSelectRepo(e.target.value)}
+              disabled={reposQuery.isLoading || repos.length === 0}
+              className="h-8 max-w-[240px] rounded-md border border-[#8F8677] bg-white px-2.5 text-sm text-[#1E2028] disabled:bg-[#F3EFE7] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
             >
-              {reposLoading ? (
+              {reposQuery.isLoading ? (
                 <option value="">Cargando repositorios…</option>
               ) : repos.length === 0 ? (
                 <option value="">Sin repositorios</option>
               ) : (
-                repos.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))
+                <>
+                  {!selectedRepoId ? (
+                    <option value="">Todos los repositorios</option>
+                  ) : null}
+                  {repos.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </>
               )}
             </select>
           </div>
         </div>
+
+        {selectedOrgId && selectedRepoId ? (
+          <nav
+            aria-label="Navegación principal del repositorio"
+            className="flex flex-wrap items-center gap-1"
+          >
+            <Link
+              to="/orgs/$orgId/repos/$repoId/branches/$branch/docs"
+              params={{
+                orgId: selectedOrgId,
+                repoId: selectedRepoId,
+                branch: activeBranch,
+              }}
+              aria-current={ctx.section === "docs" ? "page" : undefined}
+              className={navItemClass(ctx.section === "docs")}
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              Documentos
+            </Link>
+            <Link
+              to="/orgs/$orgId/repos/$repoId/prs"
+              params={{ orgId: selectedOrgId, repoId: selectedRepoId }}
+              search={{}}
+              aria-current={ctx.section === "prs" ? "page" : undefined}
+              className={navItemClass(ctx.section === "prs")}
+            >
+              <GitPullRequest className="h-3.5 w-3.5" aria-hidden="true" />
+              Propuestas (PRs)
+            </Link>
+            <Link
+              to="/orgs/$orgId/repos/$repoId/branches/$branch/history"
+              params={{
+                orgId: selectedOrgId,
+                repoId: selectedRepoId,
+                branch: activeBranch,
+              }}
+              search={{}}
+              aria-current={ctx.section === "history" ? "page" : undefined}
+              className={navItemClass(ctx.section === "history")}
+            >
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              Historial
+            </Link>
+            <Link
+              to="/orgs/$orgId/repos/$repoId/branches/$branch/search"
+              params={{
+                orgId: selectedOrgId,
+                repoId: selectedRepoId,
+                branch: activeBranch,
+              }}
+              search={{}}
+              aria-current={ctx.section === "search" ? "page" : undefined}
+              className={navItemClass(ctx.section === "search")}
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              Buscar
+            </Link>
+          </nav>
+        ) : null}
 
         <div className="flex items-center gap-3">
           <span
             className="text-sm text-[#545863]"
             data-testid="user-display-name"
           >
-            {displayName}
+            {session.display_name}
           </span>
           <Button
             variant="outline"

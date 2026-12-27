@@ -54,8 +54,51 @@ export function checkTypeLabel(checkType: string): string {
       return "Referencias cruzadas";
     case "term_rules":
       return "Reglas de términos (.lexdag/rules.yaml)";
+    case "rag_contradictions":
+      return "Detección asistida de contradicciones (RAG)";
     default:
       return checkType;
+  }
+}
+
+export function blameEventLabel(event: string): string {
+  switch (event) {
+    case "added":
+      return "Añadida";
+    case "modified":
+      return "Modificada";
+    case "moved":
+      return "Movida";
+    case "level_changed":
+      return "Nivel cambiado";
+    case "removed":
+      return "Eliminada";
+    default:
+      return event;
+  }
+}
+
+export function signerTypeLabel(signerType: string): string {
+  switch (signerType) {
+    case "user":
+      return "Autor Ed25519";
+    case "server":
+      return "Servidor Ed25519";
+    default:
+      return signerType;
+  }
+}
+
+export function searchModeLabel(mode: string): string {
+  switch (mode) {
+    case "hybrid":
+      return "Híbrida (RRF)";
+    case "fts":
+      return "Texto exacto (FTS)";
+    case "vector":
+      return "Semántica (Vector)";
+    default:
+      return mode;
   }
 }
 

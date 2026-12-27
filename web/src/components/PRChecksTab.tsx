@@ -46,7 +46,7 @@ export function PRChecksTab({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-serif text-lg font-semibold text-[#1E2028]">
-            Verificaciones determinísticas
+            Verificaciones de la propuesta
           </h3>
           <p className="text-xs text-[#545863]">
             Las verificaciones se ejecutan solo bajo demanda explícita; nunca al

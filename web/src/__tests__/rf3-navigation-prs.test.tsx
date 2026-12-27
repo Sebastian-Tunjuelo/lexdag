@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import { createMemoryHistory } from "@tanstack/react-router";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
@@ -18,10 +19,9 @@ import {
 describe("RF-3: selector org/repo, filtro de PRs, sincronización URL y 404 anti-IDOR", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    window.history.replaceState(null, "", "/");
   });
 
-  it("RF-3: cambia organización, filtra PRs por estado y sincroniza ?org=&repo=&pr=", async () => {
+  it("RF-3: cambia organización, filtra PRs por estado y navega en rutas tipadas", async () => {
     const requestedStatuses: string[] = [];
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
       const req = input instanceof Request ? input : new Request(input, init);
@@ -39,12 +39,38 @@ describe("RF-3: selector org/repo, filtro de PRs, sincronización URL y 404 anti
       }
       if (url.pathname === `/api/v1/orgs/${ORG_A_ID}/repos`) {
         return jsonResponse({
-          items: [{ id: REPO_1_ID, organization_id: ORG_A_ID, slug: "contratos", name: "Contratos SaaS" }],
+          items: [
+            {
+              id: REPO_1_ID,
+              organization_id: ORG_A_ID,
+              slug: "contratos",
+              name: "Contratos SaaS",
+              default_branch: "main",
+              description: "",
+              head_commit_hash: HEAD_HASH,
+              created_by: "u-1",
+              created_at: "2026-12-25T15:00:00Z",
+              updated_at: "2026-12-25T15:00:00Z",
+            },
+          ],
         });
       }
       if (url.pathname === `/api/v1/orgs/${ORG_B_ID}/repos`) {
         return jsonResponse({
-          items: [{ id: REPO_2_ID, organization_id: ORG_B_ID, slug: "ndas", name: "NDAs Beta" }],
+          items: [
+            {
+              id: REPO_2_ID,
+              organization_id: ORG_B_ID,
+              slug: "ndas",
+              name: "NDAs Beta",
+              default_branch: "main",
+              description: "",
+              head_commit_hash: HEAD_HASH,
+              created_by: "u-1",
+              created_at: "2026-12-25T15:00:00Z",
+              updated_at: "2026-12-25T15:00:00Z",
+            },
+          ],
         });
       }
       if (url.pathname === `/api/v1/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/prs`) {
@@ -87,7 +113,7 @@ describe("RF-3: selector org/repo, filtro de PRs, sincronización URL y 404 anti
           doc_type: "sla",
           commit_hash: HEAD_HASH,
           doc_tree_hash: HEAD_HASH,
-          preamble_hash: HEAD_HASH,
+          preamble_hash: "",
           raw_markdown: "---\n---",
           terms: {},
           clauses: [],
@@ -97,16 +123,19 @@ describe("RF-3: selector org/repo, filtro de PRs, sincronización URL y 404 anti
     });
     vi.stubGlobal("fetch", fetchMock);
 
+    const history = createMemoryHistory({
+      initialEntries: [`/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/prs`],
+    });
     const user = userEvent.setup();
-    renderWithQuery(<App />);
+    renderWithQuery(<App history={history} />);
 
     expect(await screen.findByText("Propuesta SLA 2026")).toBeInTheDocument();
-    expect(window.location.search).toContain(`org=${ORG_A_ID}`);
-    expect(window.location.search).toContain(`repo=${REPO_1_ID}`);
 
     await user.click(screen.getByRole("button", { name: /Propuesta SLA 2026/i }));
     await waitFor(() => {
-      expect(window.location.search).toContain(`pr=${PR_1_ID}`);
+      expect(history.location.pathname).toBe(
+        `/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/prs/${PR_1_ID}`,
+      );
     });
 
     await user.click(screen.getByRole("tab", { name: "Fusionadas" }));
@@ -117,18 +146,15 @@ describe("RF-3: selector org/repo, filtro de PRs, sincronización URL y 404 anti
 
     await user.selectOptions(screen.getByLabelText("Organización activa"), ORG_B_ID);
     await waitFor(() => {
-      expect(window.location.search).toContain(`org=${ORG_B_ID}`);
-      expect(window.location.search).not.toContain(`pr=${PR_1_ID}`);
+      expect(history.location.pathname).toBe(`/orgs/${ORG_B_ID}/repos`);
     });
     expect(screen.getByTestId("active-role-badge")).toHaveTextContent("viewer");
   });
 
   it("RF-3: maneja 404 RESOURCE_NOT_FOUND con acción para volver al listado válido", async () => {
-    window.history.replaceState(
-      null,
-      "",
-      `/?org=${ORG_A_ID}&repo=${REPO_1_ID}&pr=${PR_1_ID}`,
-    );
+    const history = createMemoryHistory({
+      initialEntries: [`/?org=${ORG_A_ID}&repo=${REPO_1_ID}&pr=${PR_1_ID}`],
+    });
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
       const req = input instanceof Request ? input : new Request(input, init);
       const url = new URL(req.url, "http://localhost:5173");
@@ -144,7 +170,20 @@ describe("RF-3: selector org/repo, filtro de PRs, sincronización URL y 404 anti
       }
       if (url.pathname.endsWith("/repos")) {
         return jsonResponse({
-          items: [{ id: REPO_1_ID, organization_id: ORG_A_ID, slug: "contratos", name: "Contratos SaaS" }],
+          items: [
+            {
+              id: REPO_1_ID,
+              organization_id: ORG_A_ID,
+              slug: "contratos",
+              name: "Contratos SaaS",
+              default_branch: "main",
+              description: "",
+              head_commit_hash: HEAD_HASH,
+              created_by: "u-1",
+              created_at: "2026-12-25T15:00:00Z",
+              updated_at: "2026-12-25T15:00:00Z",
+            },
+          ],
         });
       }
       if (url.pathname.endsWith("/prs")) {
@@ -161,12 +200,18 @@ describe("RF-3: selector org/repo, filtro de PRs, sincronización URL y 404 anti
     vi.stubGlobal("fetch", fetchMock);
 
     const user = userEvent.setup();
-    renderWithQuery(<App />);
+    renderWithQuery(<App history={history} />);
 
     expect(await screen.findByText("Propuesta de cambio no encontrada")).toBeInTheDocument();
+    expect(history.location.pathname).toBe(
+      `/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/prs/${PR_1_ID}`,
+    );
+
     await user.click(screen.getByRole("button", { name: "Volver al listado válido" }));
     await waitFor(() => {
-      expect(window.location.search).not.toContain(`pr=${PR_1_ID}`);
+      expect(history.location.pathname).toBe(
+        `/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/prs`,
+      );
     });
   });
 });
