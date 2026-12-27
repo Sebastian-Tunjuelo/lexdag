@@ -27,6 +27,8 @@ const (
 	defaultChecksRetryBurst         = 3
 	defaultSearchRateMin            = 30
 	defaultSearchBurst              = 10
+	defaultMCPRateMin               = 60
+	defaultMCPBurst                 = 20
 )
 
 // ServerConfig parametriza el servidor HTTP de lexdagd.
@@ -43,6 +45,9 @@ type ServerConfig struct {
 	ParseRateLimiter   *RateLimiter
 	ChecksRetryLimiter *RateLimiter
 	SearchRateLimiter  *RateLimiter
+	MCPRateLimiter     *RateLimiter
+	MCPEnabled         *bool
+	MCPVersion         string
 	SearchSvc          *rag.SearchService
 }
 
@@ -61,6 +66,7 @@ type Server struct {
 	parseLimiter       *RateLimiter
 	checksRetryLimiter *RateLimiter
 	searchLimiter      *RateLimiter
+	mcpLimiter         *RateLimiter
 }
 
 // NewServer construye el servidor HTTP endurecido (chi/v5 + Huma v2, RFC 9457, /healthz, /openapi.json, /docs).
@@ -95,6 +101,10 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 	searchLimiter := cfg.SearchRateLimiter
 	if searchLimiter == nil {
 		searchLimiter = NewRateLimiter(defaultSearchRateMin, defaultSearchBurst, nil)
+	}
+	mcpLimiter := cfg.MCPRateLimiter
+	if mcpLimiter == nil {
+		mcpLimiter = NewRateLimiter(defaultMCPRateMin, defaultMCPBurst, nil)
 	}
 
 	r := chi.NewRouter()
@@ -149,6 +159,7 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 		parseLimiter:       parseLimiter,
 		checksRetryLimiter: checksRetryLimiter,
 		searchLimiter:      searchLimiter,
+		mcpLimiter:         mcpLimiter,
 	}
 
 	s.registerAuthRoutes()
@@ -169,6 +180,7 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 	if cfg.SearchSvc != nil {
 		s.registerSearchRoutes()
 	}
+	s.registerMCPRoutes()
 
 	return s, nil
 }

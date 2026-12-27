@@ -1,12 +1,12 @@
 # `lexdag` — Contexto raíz del proyecto
 
-> **Estado del proyecto al 2026-12-26.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `SPEC-13` (`v0.3` — Outbox resiliente) y `SPEC-14` (`v0.3` — RAG híbrido y detección asistida de contradicciones) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`. **`ADR-0001..ADR-0004` en `Accepted`; `ADR-0005` y `ADR-0006` en `proposed`.** Siguiente paso: redactar y aprobar `SPEC-15` (Evaluación comparativa RAG).
+> **Estado del proyecto al 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`) y `v0.3` (`SPEC-13..SPEC-16`) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`; `P-3` cerrado y promovido a `D-18` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en `accepted`.** Siguiente paso: redactar y aprobar `SPEC-17` (inicio del hito `v1.0` — Observabilidad OTel y despliegue cloud).
 >
-> **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-17`), pendientes (`P-3`) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
+> **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-18`), pendientes (ninguno abierto) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
 >
 > Estados: **Decidido** (vinculante) · **Propuesto** (vigente a falta de confirmación) · **Pendiente** (requiere decisión humana).
 >
-> Última actualización: 2026-12-19 (Ronda 3 — Saneamiento documental y optimizaciones técnicas: `tools.mod`, Ed25519 en `audit_logs`, aclaración `sync`/aprobación, retiro de `docs/research/` y recorte JIT a 4 skills clave).
+> Última actualización: 2026-12-27 (Cierre de `v0.3` / `SPEC-16` — Servidor MCP dual `stdio` + `/mcp` Stateless, cierre de `P-3` → `D-18` y promoción de `ADR-0005` y `ADR-0006` a `accepted`).
 
 ---
 
@@ -20,8 +20,8 @@
 6. Tratamiento de datos, privacidad y seguridad
 7. Calidad, operación y metodología de desarrollo
 8. Métricas y analítica
-9. Registro de decisiones (`D-01..D-17`)
-10. Pendientes abiertos (`P-3`)
+9. Registro de decisiones (`D-01..D-18`)
+10. Pendientes abiertos
 11. Convenciones para agentes
 
 ---
@@ -121,7 +121,7 @@ Estética *Warm Paper / Calm Editorial* (`#FAF8F4` lienzo, `#1E2028` tinta, `New
 
 ---
 
-## 9. Registro de decisiones (`D-01..D-17`)
+## 9. Registro de decisiones (`D-01..D-18`)
 
 > Cada entrada registra el **qué y por qué** de la decisión; los detalles técnicos (regex, SQL, firmas, algoritmos) viven únicamente en [`docs/ARQUITECTURA.md`](../docs/ARQUITECTURA.md) y [`docs/adr/`](../docs/adr/) para evitar duplicación.
 
@@ -138,22 +138,19 @@ Estética *Warm Paper / Calm Editorial* (`#FAF8F4` lienzo, `#1E2028` tinta, `New
 | D-09 | **Diff ortogonal (LIS $O(n \log n)$), LCA defensivo y Merge CAS:** `Moved` (vía LIS) y `Modified` ortogonales + `MetadataChanged`/`PreambleChanged`/`RulesChanged`; 3-way merge en todos los niveles con conflicto explícito y CAS fuera de TX. Ver [`ADR-0002`](../docs/adr/0002-semantica-ast-diff-y-3way-merge.md). | Decidido (`ADR-0002` *Accepted*) |
 | D-10 | **4 Merge Gates *fail-closed*:** (1) citas verificables para cambios sustantivos (`Added`/`Modified`/`Removed`/`MetadataChanged`/`TermChanged`/`PreambleChanged`/`RulesChanged` y `Moved` cross-padre/doc); (2) aprobación humana siempre atada al `head` vigente — la exclusión de commits puros de `sync` (resultado automático 0-conflictos de `ThreeWayMerge`) aplica **solo a la elegibilidad del aprobador**, nunca a conservar aprobaciones previas tras cambiar `head`; (3) cero conflictos 3-way merge; (4) cero hallazgos `critical` y cero checks sin resolver. | Decidido |
 | D-11 | **RLS, excepciones acotadas y `audit_logs` firmado Ed25519:** `FORCE RLS` + `set_config` con rol sin `BYPASSRLS`, excepciones explícitas para `outbox_jobs`, `server_keys` y lookups pre-tenant; `audit_logs` inmutable, encadenado por organización y firmado con Ed25519 (`server_keys`/`key_id`). Ver [`ADR-0004`](../docs/adr/0004-aislamiento-multi-tenant-y-rls.md). | Decidido (`ADR-0004` *Accepted*) |
-| D-12 | **Outbox resiliente (Render/Neon):** cero timers tocando BD en reposo, drenado al arrancar, `notifyCh` + despertar diferido en memoria (`time.AfterFunc`) para backoff (asumiendo que si Render escala a cero el reintento espera al siguiente despertar o `POST .../checks/retry`), fencing simple con `attempt_count`, liberación `SIGTERM` y `dead_letter` (máx. 5 intentos). | Decidido |
-| D-13 | **RAG híbrido y evaluación honesta:** scan exacto `pgvector` v1 (org-scoped, clave única incl. `chunk_index`) + FTS `'spanish'`/`unaccent` + RRF; validación normalizada de salidas LLM en servidor; solo `terms:` emite `critical` automático; eval con *Full-Context baseline* (calidad, tokens, costo y latencia). | Decidido |
+| D-12 | **Outbox resiliente (Render/Neon):** cero timers tocando BD en reposo, drenado al arrancar, `notifyCh` + despertar diferido en memoria (`time.AfterFunc`) para backoff (asumiendo que si Render escala a cero el reintento espera al siguiente despertar o `POST .../checks/retry`), fencing simple con `attempt_count`, liberación `SIGTERM` y `dead_letter` (máx. 5 intentos). Ver [`ADR-0005`](../docs/adr/0005-outbox-transaccional-y-worker-pool.md). | Decidido (`ADR-0005` *Accepted*) |
+| D-13 | **RAG híbrido y evaluación honesta:** scan exacto `pgvector` v1 (org-scoped, clave única incl. `chunk_index`) + FTS `'spanish'`/`unaccent` + RRF; validación normalizada de salidas LLM en servidor; solo `terms:` emite `critical` automático; eval con *Full-Context baseline* (calidad, tokens, costo y latencia). Ver [`ADR-0006`](../docs/adr/0006-rag-hibrido-y-validacion-llm.md). | Decidido (`ADR-0006` *Accepted*) |
 | D-14 | **Fuente única de parsing en `web/`:** CodeMirror 6 conectado a `POST /parse` y `POST /format` autenticados en Go (con *debounce*); sin `react-markdown`/remark. | Decidido |
 | D-15 | **20 SPECs atómicas, `tools.mod` aislado y skills externas preinstaladas:** specs de 1–2 sesiones redactadas JIT (`SPEC-01` y `SPEC-02` primero); herramientas Go aisladas en `tools.mod` para no contaminar `go.mod` raíz; skills externas instaladas vía `skills-lock.json` (fuera de Git vía `.gitignore`) + `Context7 MCP` para APIs recientes. | Decidido |
 | D-16 | **Identidad multi-organización, roles BD y cierre de `P-1` (`SPEC-06`):** membresía `memberships(organization_id, user_id, role)`; sesiones humanas opacas a nivel de usuario; PATs acotados a una sola `organization_id` con `CHECK` anti-`agent` en BD (`pr:review`/`pr:merge`/`admin` prohibidos); `invitations` 100 % dentro de `FORCE RLS` (aceptación siempre exige `(org_id, token)`); pseudonimización Ley 1581 en `users` preservando `users.id`; recuperación solo manual/seed en demo v1; roles PostgreSQL `lexdag_migrator` y `lexdag_app` (sin `SUPERUSER` ni `BYPASSRLS`); y mapeo `uuid` en `sqlc` a `github.com/google/uuid.UUID`. | Decidido |
 | D-17 | **Política operativa de claves Ed25519 y cierre de `P-2` (`SPEC-08`):** `user_keys` acotadas por `(organization_id, user_id)` bajo `FORCE RLS` sin `DELETE` (solo revocación con `revoked_at`, `revoked_by`, `revocation_reason`), múltiples claves activas simultáneas y bloqueo estricto de `pat_agent` (`403 AGENT_ACTION_FORBIDDEN` + `audit_logs`); `server_keys` expuestas en solo lectura vía `GET /api/v1/server-keys` y revocables únicamente por operación de plataforma (`lexdagd server-keys revoke --key-id <hex>`); `POST .../commits` evalúa siempre `VerifyModeLive` y registra `server_received_at` (anti-*backdating*); verificación histórica (`GET .../commits/{hash}/verify` y `VerifyOrgAuditChain`) compara `server_received_at < revoked_at` / `created_at < revoked_at`. Además, todo repositorio nace con commit génesis `C0` firmado por servidor y rama `main` protegida, y las ramas usan un solo segmento URL sin `/` ni `..`. | Decidido |
+| D-18 | **Autenticación del servidor MCP dual y cierre de `P-3` (`SPEC-16`):** el endpoint remoto `/mcp` (`StreamableHTTPHandler` `Stateless: true` en `chi`, fuera de Huma v2) exige exclusivamente **`Authorization: Bearer <PAT kind=agent>`** (rechazando cookies de sesión humana con `401 UNAUTHORIZED` + `WWW-Authenticate` y PATs `kind=personal` con `403 FORBIDDEN`, con *rate limit* dedicado y `LEXDAG_MCP_ENABLED=true` por defecto); el transporte local `lexdag mcp serve` (`stdio` con ping inicial `GET /healthz`) también permite `pat_personal` emitiendo advertencia en `stderr` sin filtrar el token. OAuth 2.1 / RFC 9728 queda diferido fuera de `v0.3`. | Decidido |
 
 ---
 
-## 10. Pendientes abiertos (`P-3`)
+## 10. Pendientes abiertos
 
-> `P-1` (invitaciones, membresía multi-organización y recuperación de cuenta) quedó **cerrado en `SPEC-06`** y promovido a **`D-16`**. `P-2` (política operativa de rotación y revocación de claves Ed25519) quedó **cerrado en `SPEC-08`** y promovido a **`D-17`** en §9.
-
-| # | Pendiente | Propuesta vigente | Spec que lo cierra | Responsable |
-|---|---|---|---|---|
-| P-3 | Autenticación del endpoint MCP remoto `/mcp` (OAuth 2.1 vs. PAT `kind=agent`) | `(Propuesto)` PAT `kind=agent` por header `Authorization: Bearer` en v0.3; OAuth 2.1 solo si se requiere conectar Claude.ai remoto | `SPEC-16` | Líder del proyecto |
+> **Sin pendientes abiertos.** `P-1` quedó cerrado en `SPEC-06` (`D-16`), `P-2` quedó cerrado en `SPEC-08` (`D-17`) y `P-3` quedó cerrado en `SPEC-16` (`D-18`) en §9.
 
 ---
 

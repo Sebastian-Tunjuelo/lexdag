@@ -208,5 +208,35 @@ DROP INDEX idx_bad;
 				assertViolationRule(t, v, "pgvector-index-prohibido")
 			})
 		}
+
+		// 11. Caso negativo y limpio: regla AST mcp-tool-prohibida en internal/mcpserver/.
+		for _, badTool := range []string{"approve_pr", "merge_pr", "submit_review", "org_admin_reset"} {
+			t.Run("mcp-tool-prohibida-"+badTool, func(t *testing.T) {
+				tmp := t.TempDir()
+				writeTempFile(t, tmp, "internal/mcpserver/bad.go", `package mcpserver
+import "github.com/modelcontextprotocol/go-sdk/mcp"
+var t = &mcp.Tool{Name: "`+badTool+`"}
+`)
+				v, err := CheckGuardrails(tmp)
+				if err != nil {
+					t.Fatalf("CheckGuardrails error: %v", err)
+				}
+				assertViolationRule(t, v, "mcp-tool-prohibida")
+			})
+		}
+		t.Run("mcp-tool-limpia", func(t *testing.T) {
+			tmp := t.TempDir()
+			writeTempFile(t, tmp, "internal/mcpserver/good.go", `package mcpserver
+import "github.com/modelcontextprotocol/go-sdk/mcp"
+var t = &mcp.Tool{Name: "search_clauses"}
+`)
+			v, err := CheckGuardrails(tmp)
+			if err != nil {
+				t.Fatalf("CheckGuardrails error: %v", err)
+			}
+			if len(v) != 0 {
+				t.Fatalf("esperaba 0 violaciones para herramienta MCP limpia, obtuve: %+v", v)
+			}
+		})
 	})
 }

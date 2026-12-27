@@ -44,7 +44,7 @@ func SecurityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") || r.URL.Path == "/mcp" {
 			h.Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(w, r)
@@ -102,6 +102,13 @@ func RequireCSRF(allowedOrigins []string) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method {
 			case http.MethodGet, http.MethodHead, http.MethodOptions:
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			// /mcp jamás acepta cookies de sesión humana; su middleware exige exclusivamente
+			// Authorization: Bearer <PAT kind=agent> (401 + WWW-Authenticate si falta).
+			if r.URL.Path == "/mcp" {
 				next.ServeHTTP(w, r)
 				return
 			}

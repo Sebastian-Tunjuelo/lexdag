@@ -17,6 +17,31 @@ import (
 	"strings"
 )
 
+// --- Salud del servidor (sin credenciales ni acceso a BD) ---
+
+// Healthz consulta GET /healthz sin enviar Authorization ni cookies.
+func (c *Client) Healthz(ctx context.Context) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.buildURL("/healthz", nil), nil)
+	if err != nil {
+		return newLocalError(ErrCodeNetworkError, "no se pudo construir la petición /healthz", err)
+	}
+	req.Header.Set("User-Agent", c.userAgent)
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return newLocalError(ErrCodeNetworkError, fmt.Sprintf("error de conectividad con %s: %s", c.baseURL, sanitizeNetworkError(err, c.token)), err)
+	}
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return decodeAPIError(resp)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return nil
+}
+
 // --- Auth & Claves ---
 
 // GetMe consulta el perfil autenticado y sus membresías activas (GET /api/v1/auth/me).
@@ -146,6 +171,24 @@ func (c *Client) DeleteBranch(ctx context.Context, orgID, repoID, branch string)
 func (c *Client) GetBranchTree(ctx context.Context, orgID, repoID, branch string) (TreeManifest, error) {
 	var out TreeManifest
 	path := fmt.Sprintf("/api/v1/orgs/%s/repos/%s/branches/%s/tree", pathSeg(orgID), pathSeg(repoID), pathSeg(branch))
+	err := c.doJSON(ctx, http.MethodGet, path, nil, nil, &out)
+	return out, err
+}
+
+// GetBranchDocument lee un documento canónico completo desde HEAD de la rama.
+func (c *Client) GetBranchDocument(ctx context.Context, orgID, repoID, branch, docKey string) (DocumentSnapshot, error) {
+	var out DocumentSnapshot
+	path := fmt.Sprintf("/api/v1/orgs/%s/repos/%s/branches/%s/documents/%s",
+		pathSeg(orgID), pathSeg(repoID), pathSeg(branch), pathSeg(docKey))
+	err := c.doJSON(ctx, http.MethodGet, path, nil, nil, &out)
+	return out, err
+}
+
+// GetBranchRules lee el archivo .lexdag/rules.yaml vigente en HEAD de la rama.
+func (c *Client) GetBranchRules(ctx context.Context, orgID, repoID, branch string) (RulesSnapshot, error) {
+	var out RulesSnapshot
+	path := fmt.Sprintf("/api/v1/orgs/%s/repos/%s/branches/%s/rules",
+		pathSeg(orgID), pathSeg(repoID), pathSeg(branch))
 	err := c.doJSON(ctx, http.MethodGet, path, nil, nil, &out)
 	return out, err
 }

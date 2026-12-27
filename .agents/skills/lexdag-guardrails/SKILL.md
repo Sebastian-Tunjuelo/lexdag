@@ -28,6 +28,7 @@ Skill propia del repositorio `lexdag` para ejecutar y diagnosticar de forma coor
    - **`sqlc-config-invalida`:** valida `version: "2"`, `sql_package: "pgx/v5"` y reglas `vet` declaradas/activas en `sqlc.yaml`.
    - **`web-dependencia-prohibida`:** cuando exista `web/package.json`, prohíbe `react-markdown`, `remark*`, `rehype*`, `marked`, `markdown-it`, `showdown` y `micromark` (fuente única en Go vía `POST /parse` y `POST /format`).
    - **`pgvector-index-prohibido`:** prohíbe índices aproximados `USING hnsw` o `USING ivfflat` en `internal/storage/postgres/migrations/*.sql` (v1 usa scan exacto filtrado).
+   - **`mcp-tool-prohibida`:** inspecciona el AST de `internal/mcpserver/` para impedir registrar cualquier `mcp.Tool` cuyo `Name` contenga `approve`, `merge`, `review` o `admin` (barrera HITL de `ADR-0003`).
 
 ## Flujo recomendado
 

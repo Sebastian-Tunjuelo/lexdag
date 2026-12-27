@@ -112,6 +112,63 @@ type TreeManifest struct {
 	Documents      []TreeDocumentMeta `json:"documents"`
 }
 
+// TermSnapshot representa un término canónico normalizado en respuestas JSON.
+type TermSnapshot struct {
+	Dimension      string `json:"dimension"`
+	Currency       string `json:"currency,omitempty"`
+	CanonicalUnit  string `json:"canonical_unit"`
+	CanonicalValue string `json:"canonical_value"`
+}
+
+// ClauseSnapshot representa una cláusula normalizada y su hash dentro de un documento.
+type ClauseSnapshot struct {
+	ID                string   `json:"id"`
+	Level             int      `json:"level"`
+	ParentID          string   `json:"parent_id,omitempty"`
+	Position          int      `json:"position"`
+	RawHeading        string   `json:"raw_heading"`
+	NormalizedHeading string   `json:"normalized_heading"`
+	NormalizedBody    string   `json:"normalized_body"`
+	ClauseHash        string   `json:"clause_hash"`
+	Links             []string `json:"links"`
+}
+
+// DocumentSnapshot representa un documento completo en HEAD de una rama.
+type DocumentSnapshot struct {
+	CommitHash   string                  `json:"commit_hash"`
+	DocKey       string                  `json:"doc_key"`
+	Title        string                  `json:"title"`
+	DocType      string                  `json:"doc_type"`
+	DocTreeHash  string                  `json:"doc_tree_hash"`
+	PreambleHash string                  `json:"preamble_hash"`
+	RawMarkdown  string                  `json:"raw_markdown"`
+	Terms        map[string]TermSnapshot `json:"terms"`
+	Clauses      []ClauseSnapshot        `json:"clauses"`
+}
+
+// RuleRefSnapshot representa una referencia a término en una regla interdocumento.
+type RuleRefSnapshot struct {
+	DocKey string `json:"doc_key"`
+	Term   string `json:"term"`
+}
+
+// RuleSnapshot representa una regla interdocumento validada.
+type RuleSnapshot struct {
+	ID      string          `json:"id"`
+	Left    RuleRefSnapshot `json:"left"`
+	Op      string          `json:"op"`
+	Right   RuleRefSnapshot `json:"right"`
+	Message string          `json:"message"`
+}
+
+// RulesSnapshot expone el archivo .lexdag/rules.yaml vigente en HEAD.
+type RulesSnapshot struct {
+	CommitHash string         `json:"commit_hash"`
+	RulesYAML  string         `json:"rules_yaml"`
+	RulesHash  string         `json:"rules_hash"`
+	Rules      []RuleSnapshot `json:"rules"`
+}
+
 // ClauseBlameEntry representa una entrada de atribución o historial de cláusula/preámbulo.
 type ClauseBlameEntry struct {
 	ClauseID          string    `json:"clause_id"`
@@ -327,13 +384,17 @@ type ReviewSummary struct {
 
 // CheckFinding representa un hallazgo en pr_checks.
 type CheckFinding struct {
-	Code     string `json:"code"`
-	Severity string `json:"severity"`
-	DocKey   string `json:"doc_key,omitempty"`
-	ClauseID string `json:"clause_id,omitempty"`
-	TargetID string `json:"target_id,omitempty"`
-	RuleID   string `json:"rule_id,omitempty"`
-	Message  string `json:"message"`
+	Code            string `json:"code"`
+	Severity        string `json:"severity"`
+	DocKey          string `json:"doc_key,omitempty"`
+	ClauseID        string `json:"clause_id,omitempty"`
+	TargetID        string `json:"target_id,omitempty"`
+	RuleID          string `json:"rule_id,omitempty"`
+	RelatedDocKey   string `json:"related_doc_key,omitempty"`
+	RelatedClauseID string `json:"related_clause_id,omitempty"`
+	SourceExcerpt   string `json:"source_excerpt,omitempty"`
+	RelatedExcerpt  string `json:"related_excerpt,omitempty"`
+	Message         string `json:"message"`
 }
 
 // CheckSummary describe el estado de una verificación individual.

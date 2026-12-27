@@ -48,6 +48,7 @@ type Config struct {
 	TrustProxyHeaders   bool
 	Argon2MaxConcurrent int
 	EnableDocs          bool
+	MCPEnabled          bool
 	S3                  blobs.S3Config
 	MaxEvidenceBytes    int64
 	OutboxConcurrency   int
@@ -118,6 +119,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	enableDocs, err := parseBoolDefault(getenv("LEXDAG_ENABLE_DOCS"), true, "LEXDAG_ENABLE_DOCS")
+	if err != nil {
+		return Config{}, err
+	}
+	mcpEnabled, err := parseBoolDefault(getenv("LEXDAG_MCP_ENABLED"), true, "LEXDAG_MCP_ENABLED")
 	if err != nil {
 		return Config{}, err
 	}
@@ -217,6 +222,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		TrustProxyHeaders:   trustProxy,
 		Argon2MaxConcurrent: argon2Conc,
 		EnableDocs:          enableDocs,
+		MCPEnabled:          mcpEnabled,
 		S3:                  s3Cfg,
 		MaxEvidenceBytes:    maxEvidenceBytes,
 		OutboxConcurrency:   outboxConcurrency,

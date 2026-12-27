@@ -6,7 +6,7 @@ Sistema open-source en Go de **control de versiones verificable para documentos 
 
 ## Estado actual
 
-Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hitos **`v0.1` (`SPEC-01..SPEC-05`) y `v0.2` (`SPEC-06..SPEC-12`) completados**; **`ADR-0001..ADR-0004` en estado `accepted`**. Siguiente paso: `v0.3` (`SPEC-13`: Outbox resiliente).
+Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hitos **`v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`) y `v0.3` (`SPEC-13..SPEC-16`) completados**; **`ADR-0001..ADR-0006` en estado `accepted`**. Siguiente paso: `v1.0` (`SPEC-17`: Observabilidad OTel y despliegue cloud).
 
 - Arquitectura técnica: [`docs/ARQUITECTURA.md`](./docs/ARQUITECTURA.md)
 - Roadmap por hitos (`v0.1`..`v1.0`): [`planning/pbp-development.md`](./planning/pbp-development.md)
@@ -14,7 +14,7 @@ Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hi
 - Lenguaje ubicuo: [`GLOSSARY.md`](./GLOSSARY.md)
 - Seguridad y modelo de amenazas: [`SECURITY.md`](./SECURITY.md)
 
-## Uso del CLI (`v0.1` local + `v0.2` remoto)
+## Uso del CLI (`v0.1` local + `v0.2`/`v0.3` remoto y MCP)
 
 Requiere Go `1.27+`. Compila el binario único:
 
@@ -34,7 +34,7 @@ lexdag verify [rutas...] [--rules <path>] [--expected-hash <sha256>]
 lexdag merge-driver <base:%O> <ours:%A> <theirs:%B> [marker-size:%L] [pathname:%P]
 ```
 
-Subcomandos remotos `v0.2` contra `lexdagd` (autenticación exclusivamente con PAT guardado en el keychain del SO o `LEXDAG_TOKEN`; metadatos no sensibles en `config.json` `0600`):
+Subcomandos remotos `v0.2` y `v0.3` contra `lexdagd` (autenticación exclusivamente con PAT guardado en el keychain del SO o `LEXDAG_TOKEN`; metadatos no sensibles en `config.json` `0600`):
 
 ```bash
 lexdag auth login --server <url> [--token-stdin] [--repo <uuid|slug>] [--key <priv.pem>]
@@ -45,7 +45,9 @@ lexdag commit --branch <rama> -m <msg> [--sign] [--key <priv.pem>] [--delete <do
 lexdag blame <doc_key> [<clause_id>] [--branch <rama>] [--limit <n>]
 lexdag evidence add-clause-ref|upload|list|view|download
 lexdag pr create|list|view|update|diff|sync|citation add|list|remove|checks [--retry]|gates
+lexdag search <consulta> [--branch <rama>] [--mode hybrid|fts|vector] [--limit <n>]
 lexdag verify --remote-commit <commit-hash> [--repo <uuid|slug>]
+lexdag mcp serve [--skip-warmup] [--warmup-timeout 10s]
 ```
 
 > Por diseño *human-in-the-loop* (`ADR-0003`), el CLI **no** incluye `approve`, `merge`, `review`, `push`, `pull` ni `clone`. La aprobación y fusión de PRs se realizan únicamente desde la interfaz web.
@@ -84,6 +86,7 @@ just lint        # Ejecutar golangci-lint v2 (incluye depguard)
 just test        # Ejecutar pruebas con -race
 just vuln        # Ejecutar govulncheck vía tools.mod aislado
 just ci             # Ejecutar todas las compuertas locales Go
+just eval-rag       # Ejecutar evaluación comparativa RAG (full_context vs fts/vector/rrf)
 just web-install    # Instalar dependencias de web/ con npm ci
 just web-gen-api    # Regenerar OpenAPI 3.1 offline (lexdagd openapi) y schema.d.ts
 just web-dev        # Levantar UI web de gobernanza HITL en http://localhost:5173
@@ -98,6 +101,20 @@ Aplicación React 19 + Vite + TypeScript estricto + Tailwind CSS v4 + `shadcn/ui
 go run ./cmd/lexdagd openapi --out web/src/lib/api/openapi.json
 just web-dev
 ```
+
+## Servidor MCP dual (`stdio` + `/mcp` Stateless, `v0.3`)
+
+`lexdag` expone un servidor **Model Context Protocol (MCP)** dual construido sobre `github.com/modelcontextprotocol/go-sdk` con exactamente **6 herramientas** (`search_clauses`, `get_clause`, `get_pr_status`, `create_draft_commit`, `open_pull_request`, `attach_clause_citation`) y **4 recursos/plantillas** `lexdag://` (`repos`, `tree`, `documents/{docKey}`, `rules`). Todo texto contractual se delimita en `<datos_contractuales_no_confiables>` contra *indirect prompt injection*, y las acciones `approve`/`merge` permanecen bloqueadas fuera de MCP (política HITL en [`ADR-0003`](./docs/adr/0003-auth-hitl-y-modelo-de-tokens.md)).
+
+- **Transporte local `stdio` (`lexdag mcp serve`):** ejecuta un ping inicial `GET /healthz` (sin despertar PostgreSQL) y reserva `stdout` exclusivamente para tramas JSON-RPC 2.0 (diagnósticos en `stderr`).
+  ```bash
+  export LEXDAG_TOKEN="lxd_agt_..."
+  npx @modelcontextprotocol/inspector go run ./cmd/lexdag mcp serve --server http://localhost:8080 --org <ORG_UUID> --repo <REPO_SLUG>
+  ```
+- **Transporte remoto `/mcp` (`StreamableHTTPHandler` `Stateless: true`):** montado directamente en `chi` fuera de Huma v2 (`LEXDAG_MCP_ENABLED=true` por defecto). Exige estrictamente **`Authorization: Bearer <PAT kind=agent>`** (rechaza cookies con `401` y PAT `kind=personal` con `403`, cierre de `P-3` → `D-18`).
+  ```bash
+  npx @modelcontextprotocol/inspector --transport http --server-url http://localhost:8080/mcp --header "Authorization: Bearer lxd_agt_..."
+  ```
 
 ## Licencias y contribuciones
 

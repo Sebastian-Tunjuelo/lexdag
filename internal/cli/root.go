@@ -14,6 +14,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/apiclient"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/clause"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -21,12 +22,13 @@ import (
 // Deps agrupa las dependencias inyectables del CLI para pruebas herméticas sin tocar
 // el keychain del sistema operativo ni el estado global del proceso.
 type Deps struct {
-	Secrets    SecretStore
-	HTTPClient *http.Client
-	ConfigPath string
-	Clock      func() time.Time
-	Getenv     func(string) string
-	ReadSecret func(stdin io.Reader, stderr io.Writer, prompt string) (string, error)
+	Secrets      SecretStore
+	HTTPClient   *http.Client
+	ConfigPath   string
+	Clock        func() time.Time
+	Getenv       func(string) string
+	ReadSecret   func(stdin io.Reader, stderr io.Writer, prompt string) (string, error)
+	MCPTransport mcp.Transport
 }
 
 func normalizeDeps(deps Deps) Deps {
@@ -207,6 +209,7 @@ func newRootCmdWithOpts(version string, deps Deps) (*cobra.Command, *rootOptions
 		newEvidenceCmd(opts),
 		newPRCmd(opts),
 		newSearchCmd(opts),
+		newMCPCmd(opts),
 	)
 
 	return rootCmd, opts

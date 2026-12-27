@@ -214,10 +214,13 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 		return err
 	}
 
+	mcpEnabled := cfg.MCPEnabled
 	apiSrv, err := httpapi.NewServer(httpapi.ServerConfig{
 		AllowedOrigins:   cfg.AllowedOrigins,
 		CookieSecure:     cfg.CookieSecure,
 		EnableDocs:       cfg.EnableDocs,
+		MCPEnabled:       &mcpEnabled,
+		MCPVersion:       "0.3.0-dev",
 		MaxEvidenceBytes: cfg.MaxEvidenceBytes,
 		SearchSvc:        searchSvc,
 		Proxy: httpapi.ProxyConfig{

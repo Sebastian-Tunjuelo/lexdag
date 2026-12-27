@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `SPEC-13` (`v0.3` — Etapa 13), `SPEC-14` (`v0.3` — Etapa 14) y `SPEC-15` (`v0.3` — Etapa 15) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17` en `.agents/CONTEXT.md`. **`ADR-0001..ADR-0004` en estado `accepted`; `ADR-0005` y `ADR-0006` en estado `proposed`.** Siguiente etapa planificada: **`SPEC-16` (Servidor MCP `stdio` + `/mcp` y cierre de `P-3`).**
+**Corte del 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`) y `v0.3` (`SPEC-13..SPEC-16`) completados.** `P-1` cerrado (`D-16`), `P-2` cerrado (`D-17`) y `P-3` cerrado (`D-18`) en `.agents/CONTEXT.md` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en estado `accepted`.** Siguiente paso: **redacción de `SPEC-17` (inicio del hito `v1.0` — OpenTelemetry y despliegue).**
 
 ## Reglas del tablero
 
@@ -15,7 +15,7 @@
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Ninguna tarea `En curso` (siguiente: redactar `SPEC-16`) |
+| *(vacío)* | — | — | Ninguna tarea `En curso` (hito `v0.3` completado; siguiente paso: `SPEC-17` para `v1.0`) |
 
 ---
 
@@ -25,11 +25,11 @@ Ninguna tarea bloqueada.
 
 ---
 
-## Por hacer — Próximo hito (`v0.3`)
+## Por hacer — Próximo hito (`v1.0`)
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Próxima especificación JIT: `SPEC-16` (Servidor MCP y cierre de `P-3`) |
+| *(pendiente de redactar `SPEC-17`)* | — | — | Consultar `planning/pbp-development.md` §2 para el roadmap de `v1.0` (`SPEC-17..SPEC-20`) |
 
 ---
 
@@ -117,3 +117,8 @@ Ninguna tarea bloqueada.
 | ENG-151 | `rag.SnapshotRetriever` compartido (`PRAnalyzer` sin regresiones), `ai.FakeContradictionDetector` Usage determinístico, `eval.CountingEmbedder` y métricas puras (`Retrieval`/`Detection`/`Efficiency`, `rapid`) | 2026-12-27 |
 | ENG-152 | Orquestador `eval.Runner` (`full_context` particionado + repos aislados por estrategia), reportes JSON/Markdown en español, `EvaluateThresholds`, `lexdagd eval-rag` (*fail-closed*), receta `just eval-rag` y pruebas `RF-6`/`RF-7` | 2026-12-27 |
 | ENG-153 | Suite de integración PostgreSQL 17 real (`-race`, `FORCE RLS`, `SimpleProtocol`, aislamiento cross-tenant, `93.5%` ahorro tokens en `stress`, `0` críticos D-13, `0` PII en reportes), `just ci`/`test-integration`/`web-ci` limpios y cierre atómico SDD | 2026-12-27 |
+| SPEC-16 | Aprobación humana directa de `SPEC-16` (Servidor MCP Dual `stdio` + `/mcp` Stateless y cierre de `P-3` → `D-18`) | 2026-12-27 |
+| ENG-160 | Dependencia `modelcontextprotocol/go-sdk v1.9.1`, núcleo `internal/mcpserver` (`Backend`, `DirectBackend`, `RemoteBackend`, `WrapUntrustedContractData`) y regla AST `mcp-tool-prohibida` en `cmd/guardrails` | 2026-12-27 |
+| ENG-161 | 6 herramientas MCP (`search_clauses`, `get_clause`, `get_pr_status`, `create_draft_commit`, `open_pull_request`, `attach_clause_citation`), 4 recursos/plantillas `lexdag://` y pruebas unitarias `RF-1..RF-4` | 2026-12-27 |
+| ENG-162 | Extensiones `internal/apiclient` (`Healthz`, `GetBranchDocument`, `GetBranchRules`), `lexdag mcp serve` (`stdio` + warmup `/healthz`), `/mcp` Stateless en `chi` (`RequireMCPAgentAuth` + `MCPRateLimiter`) y `LEXDAG_MCP_ENABLED` en `cmd/lexdagd` | 2026-12-27 |
+| ENG-163 | Integración Postgres 17 real (`-race`, `RF-5..RF-8`: `CommandTransport`, `401`/`403`/`405`/`413`/`429`/`404`, flujo borrador + `403 AGENT_ACTION_FORBIDDEN` en `approve`/`merge` + `VerifyOrgAuditChain`, degradación/revocación en vivo, cross-tenant `FORCE RLS`), docs MCP Inspector, `ADR-0005`/`ADR-0006` → `accepted` y cierre `P-3` → `D-18` | 2026-12-27 |

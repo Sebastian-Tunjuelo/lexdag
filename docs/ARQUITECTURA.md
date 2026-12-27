@@ -1,6 +1,6 @@
 # Arquitectura técnica de `lexdag`
 
-> **Propósito.** Referencia técnica viva (equivalente a `architecture-overview.md`): topología, fronteras de módulos, multi-tenancy (RLS), flujos críticos, seguridad, entornos y catálogo estable de códigos de error. Para visión, decisiones `D-01..D-17` y fuera de alcance ver [`.agents/CONTEXT.md`](../.agents/CONTEXT.md).
+> **Propósito.** Referencia técnica viva (equivalente a `architecture-overview.md`): topología, fronteras de módulos, multi-tenancy (RLS), flujos críticos, seguridad, entornos y catálogo estable de códigos de error. Para visión, decisiones `D-01..D-18` y fuera de alcance ver [`.agents/CONTEXT.md`](../.agents/CONTEXT.md).
 
 ---
 

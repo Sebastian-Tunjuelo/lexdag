@@ -48,6 +48,13 @@ var (
 		"pull":    true,
 		"clone":   true,
 	}
+
+	forbiddenMCPToolSubstrings = []string{
+		"approve",
+		"merge",
+		"review",
+		"admin",
+	}
 )
 
 // CheckGuardrails ejecuta las compuertas estáticas de arquitectura, RLS, inmutabilidad y CLI.
@@ -95,6 +102,12 @@ func CheckGuardrails(root string) ([]SpecViolation, error) {
 		return nil, err
 	}
 	violations = append(violations, pgvecViolations...)
+
+	mcpViolations, err := checkMCPForbiddenTools(root)
+	if err != nil {
+		return nil, err
+	}
+	violations = append(violations, mcpViolations...)
 
 	return violations, nil
 }
@@ -571,6 +584,81 @@ func isCobraCommandType(expr ast.Expr) bool {
 	}
 	pkgIdent, ok := sel.X.(*ast.Ident)
 	return ok && pkgIdent.Name == "cobra" && sel.Sel.Name == "Command"
+}
+
+func isMCPToolType(expr ast.Expr) bool {
+	if star, ok := expr.(*ast.StarExpr); ok {
+		expr = star.X
+	}
+	sel, ok := expr.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkgIdent, ok := sel.X.(*ast.Ident)
+	return ok && pkgIdent.Name == "mcp" && sel.Sel.Name == "Tool"
+}
+
+func checkMCPForbiddenTools(root string) ([]SpecViolation, error) {
+	dir := filepath.Join(root, "internal", "mcpserver")
+	var violations []SpecViolation
+	fset := token.NewFileSet()
+
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if os.IsNotExist(walkErr) {
+				return nil
+			}
+			return walkErr
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		relSlash := filepath.ToSlash(rel)
+
+		fileNode, parseErr := parser.ParseFile(fset, path, nil, 0)
+		if parseErr != nil {
+			return parseErr
+		}
+
+		ast.Inspect(fileNode, func(n ast.Node) bool {
+			lit, ok := n.(*ast.CompositeLit)
+			if !ok || !isMCPToolType(lit.Type) {
+				return true
+			}
+			for _, elt := range lit.Elts {
+				kv, ok := elt.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				keyIdent, ok := kv.Key.(*ast.Ident)
+				if !ok || keyIdent.Name != "Name" {
+					continue
+				}
+				val, ok := stringLiteralValue(kv.Value)
+				if !ok {
+					continue
+				}
+				lower := strings.ToLower(val)
+				for _, sub := range forbiddenMCPToolSubstrings {
+					if strings.Contains(lower, sub) {
+						violations = append(violations, SpecViolation{
+							File:   relSlash,
+							Rule:   "mcp-tool-prohibida",
+							Detail: fmt.Sprintf("herramienta MCP prohibida %q (contiene %q); ADR-0003 prohíbe herramientas HITL/admin en MCP", val, sub),
+						})
+						break
+					}
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return violations, nil
 }
 
 func stringLiteralValue(expr ast.Expr) (string, bool) {
