@@ -42,7 +42,7 @@ export function PRChecksTab({
   const canRetry = pr.status === "open" && canWriteRole(activeRole);
 
   return (
-    <div className="space-y-4">
+    <div data-testid="pr-checks-tab" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-serif text-lg font-semibold text-[#1E2028]">
@@ -55,6 +55,7 @@ export function PRChecksTab({
         </div>
         {canRetry ? (
           <Button
+            data-testid="pr-retry-checks-button"
             variant="outline"
             size="sm"
             onClick={onRetryChecks}

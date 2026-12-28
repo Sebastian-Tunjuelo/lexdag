@@ -28,6 +28,10 @@ skills-lock.json
 # Frontend (v0.2+ / v1.0)
 web/node_modules/
 web/dist/
+web/.dev.vars
+web/.wrangler/
+web/playwright-report/
+web/test-results/
 
 # Sistema operativo y editores
 .DS_Store

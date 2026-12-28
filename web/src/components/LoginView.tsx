@@ -64,7 +64,7 @@ export function LoginView({ sessionNotice, onSuccess }: LoginViewProps) {
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#FAF8F4] px-4 py-12">
+    <main data-testid="login-view" className="flex min-h-screen flex-col items-center justify-center bg-[#FAF8F4] px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <div className="mb-3 inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#C8C0B2] bg-[#F3EFE7] text-[#1E3A5F]">
@@ -95,13 +95,13 @@ export function LoginView({ sessionNotice, onSuccess }: LoginViewProps) {
             ) : null}
 
             {errorMessage ? (
-              <Alert variant="danger" role="alert" aria-live="assertive">
+              <Alert data-testid="login-error-alert" variant="danger" role="alert" aria-live="assertive">
                 <AlertTitle>No se pudo iniciar sesión</AlertTitle>
                 <AlertDescription>{errorMessage}</AlertDescription>
               </Alert>
             ) : null}
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <form data-testid="login-form" onSubmit={handleSubmit} noValidate className="space-y-4">
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor="login-email">
@@ -109,6 +109,7 @@ export function LoginView({ sessionNotice, onSuccess }: LoginViewProps) {
                   </FieldLabel>
                   <Input
                     id="login-email"
+                    data-testid="login-email-input"
                     name="email"
                     type="email"
                     autoComplete="email"
@@ -129,6 +130,7 @@ export function LoginView({ sessionNotice, onSuccess }: LoginViewProps) {
                   <FieldLabel htmlFor="login-password">Contraseña</FieldLabel>
                   <Input
                     id="login-password"
+                    data-testid="login-password-input"
                     name="password"
                     type="password"
                     autoComplete="current-password"
@@ -150,7 +152,7 @@ export function LoginView({ sessionNotice, onSuccess }: LoginViewProps) {
                 </Field>
               </FieldGroup>
 
-              <Button type="submit" className="w-full" disabled={submitting}>
+              <Button data-testid="login-submit-button" type="submit" className="w-full" disabled={submitting}>
                 {submitting ? "Iniciando sesión…" : "Iniciar sesión"}
               </Button>
             </form>

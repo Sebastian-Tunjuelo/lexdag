@@ -139,3 +139,33 @@ export function canReviewOrMergeRole(role: string | undefined): boolean {
 export function canWriteRole(role: string | undefined): boolean {
   return role === "owner" || role === "approver" || role === "editor";
 }
+
+const VALID_BRANCH_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,127}$/;
+
+export function validateBranchName(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return "Ingresa un nombre para la rama de trabajo.";
+  if (trimmed.includes("/") || trimmed.includes("..") || trimmed.endsWith(".")) {
+    return "El nombre debe ser un solo segmento sin '/', '..' ni punto final.";
+  }
+  if (!VALID_BRANCH_NAME_RE.test(trimmed)) {
+    return "Usa solo minúsculas (a-z), dígitos (0-9), '.', '_' o '-', iniciando con letra o dígito (máx. 128).";
+  }
+  return null;
+}
+
+export function validateRepoSlug(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return "Ingresa un identificador (slug) para el repositorio.";
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(trimmed)) {
+    return "El slug debe usar minúsculas, dígitos, '_' o '-' y empezar por letra o dígito (máx. 64).";
+  }
+  return null;
+}
+
+export function formatByteSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}

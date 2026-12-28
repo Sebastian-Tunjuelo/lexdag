@@ -105,7 +105,7 @@ export function SearchClausesPage({
       branch={branch}
       activeSection="search"
     >
-      <div className="mb-4">
+      <div data-testid="search-clauses-page" className="mb-4">
         <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1E2028]">
           Búsqueda híbrida de cláusulas
         </h1>
@@ -130,6 +130,7 @@ export function SearchClausesPage({
                 </label>
                 <Input
                   id="rag-search-query"
+                  data-testid="search-query-input"
                   type="search"
                   value={queryText}
                   onChange={(e) => setQueryText(e.target.value)}
@@ -162,7 +163,7 @@ export function SearchClausesPage({
               </div>
 
               <div className="flex items-end">
-                <Button type="submit" disabled={searching} className="w-full sm:w-auto">
+                <Button data-testid="search-submit-button" type="submit" disabled={searching} className="w-full sm:w-auto">
                   <Search className="h-4 w-4" aria-hidden="true" />
                   {searching ? "Buscando…" : "Buscar"}
                 </Button>
@@ -220,7 +221,7 @@ export function SearchClausesPage({
               </AlertDescription>
             </Alert>
           ) : (
-            <ul className="space-y-3">
+            <ul data-testid="search-results-list" className="space-y-3">
               {results.map((hit) => (
                 <li key={`${hit.doc_key}-${hit.clause_id}-${hit.clause_hash}`}>
                   <Card>

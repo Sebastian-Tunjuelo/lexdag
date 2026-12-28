@@ -93,6 +93,7 @@ export function DocumentBlamePanel({
 
   return (
     <section
+      data-testid="document-blame-panel"
       aria-label="Atribución por cláusula e historial estructural"
       className="space-y-4 rounded-lg border border-[#C8C0B2] bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(30,32,40,0.04)]"
     >

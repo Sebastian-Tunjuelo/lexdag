@@ -2,13 +2,18 @@ package pr
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/clause"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/dag"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/domain/governance"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/outbox"
@@ -270,6 +275,391 @@ func (s *Service) Sync(ctx context.Context, orgCtx auth.OrgContext, repoID, prID
 		IsPureSync:     true,
 		CommitHash:     signedSync.CommitHash,
 		TargetHeadHash: st.targetHead,
+		LCACommitHash:  lcaHash,
+		Checks:         checkSummaries,
+	}, nil
+}
+
+func isValidSHA256Hex(raw string) bool {
+	if len(raw) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(raw)
+	return err == nil
+}
+
+// ResolveSyncConflicts cierra explícitamente conflictos 3-way de un PR abierto emitiendo
+// un commit de 2 padres [expected_source_head, expected_target_head] firmado por servidor
+// con is_pure_sync = false (inhabilitando autoaprobación en Compuerta 2, D-10).
+func (s *Service) ResolveSyncConflicts(ctx context.Context, orgCtx auth.OrgContext, repoID, prID uuid.UUID, in ResolveSyncInput) (SyncResult, error) {
+	expectedSource := strings.ToLower(strings.TrimSpace(in.ExpectedSourceHead))
+	expectedTarget := strings.ToLower(strings.TrimSpace(in.ExpectedTargetHead))
+	if !isValidSHA256Hex(expectedSource) || !isValidSHA256Hex(expectedTarget) {
+		return SyncResult{}, errValidation("expected_source_head y expected_target_head deben ser hashes SHA-256 hexadecimales de 64 caracteres")
+	}
+	msg := strings.TrimSpace(in.Message)
+	msgLen := utf8.RuneCountInString(msg)
+	if msgLen == 0 || msgLen > maxNoteRunes {
+		return SyncResult{}, errValidation(fmt.Sprintf("el mensaje de resolución debe tener entre 1 y %d caracteres", maxNoteRunes))
+	}
+	if in.RulesYAML != nil && in.DeleteRules {
+		return SyncResult{}, errValidation("no se puede enviar rules_yaml y delete_rules=true en la misma resolución")
+	}
+
+	st, err := s.loadPRState(ctx, orgCtx.OrganizationID, repoID, prID, true)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	if st.prRow.Status != StatusOpen {
+		return SyncResult{}, errConflict("no se pueden resolver conflictos de un PR cerrado o fusionado")
+	}
+	if st.sourceBranchMissing {
+		return SyncResult{}, errConflict("la rama origen fue eliminada; cierre este PR antes de continuar")
+	}
+	if st.sourceHead != expectedSource || st.targetHead != expectedTarget {
+		return SyncResult{}, errNonFastForward("conflicto CAS: la rama origen o main avanzaron; recargue las cabezas vigentes antes de resolver")
+	}
+
+	lcaHash, err := dag.FindLCA(st.graph, st.sourceHead, st.targetHead)
+	if err != nil {
+		return SyncResult{}, mapDomainError(err)
+	}
+	if lcaHash == st.targetHead {
+		return SyncResult{}, errConflict("la rama origen ya incluye la cabeza vigente de main")
+	}
+
+	lcaSnap, srcSnap, tgtSnap, err := s.loadThreeSnapshots(ctx, orgCtx.OrganizationID, repoID, lcaHash, st.sourceHead, st.targetHead)
+	if err != nil {
+		return SyncResult{}, err
+	}
+
+	mergeRes, err := dag.ThreeWayMergeTreesForResolution(
+		lcaSnap.docs, srcSnap.docs, tgtSnap.docs,
+		lcaSnap.rules, srcSnap.rules, tgtSnap.rules,
+		lcaSnap.rulesYAML, srcSnap.rulesYAML, tgtSnap.rulesYAML,
+	)
+	if err != nil {
+		return SyncResult{}, mapDomainError(err)
+	}
+	if !mergeRes.HasConflicts() {
+		return SyncResult{}, errConflict("no existen conflictos pendientes; use POST .../sync para sincronizar con is_pure_sync=true")
+	}
+
+	conflictDocKeys := make(map[string]struct{})
+	hasRulesConflict := false
+	for _, c := range mergeRes.Conflicts {
+		if c.DocKey == "" || c.Kind == dag.ConflictRules {
+			hasRulesConflict = true
+		} else {
+			conflictDocKeys[c.DocKey] = struct{}{}
+		}
+	}
+
+	// Construir árbol resultante fuera de transacción partiendo de los elementos no conflictivos.
+	resolvedDocs := make(map[string]*clause.Document, len(mergeRes.Documents)+len(in.Documents))
+	resolvedRaw := make(map[string]string, len(mergeRes.RawMarkdown)+len(in.Documents))
+	for k, d := range mergeRes.Documents {
+		resolvedDocs[k] = d
+		resolvedRaw[k] = mergeRes.RawMarkdown[k]
+	}
+
+	submittedDocKeys := make(map[string]struct{}, len(in.Documents))
+	for _, docIn := range in.Documents {
+		norm := clause.Normalize([]byte(docIn.Markdown))
+		parsed, pErr := clause.ParseDocument(norm)
+		if pErr != nil {
+			return SyncResult{}, mapDomainError(pErr)
+		}
+		if _, hErr := dag.HashDocV1(parsed); hErr != nil {
+			return SyncResult{}, mapDomainError(hErr)
+		}
+		dk := parsed.Meta.DocKey
+		if _, dup := submittedDocKeys[dk]; dup {
+			return SyncResult{}, newError(http.StatusBadRequest, "DUPLICATE_DOC_KEY", fmt.Sprintf("doc_key %q duplicado en el lote de resolución", dk))
+		}
+		submittedDocKeys[dk] = struct{}{}
+		resolvedDocs[dk] = parsed
+		resolvedRaw[dk] = string(norm)
+	}
+
+	deletedDocKeys := make(map[string]struct{}, len(in.DeletedDocKeys))
+	for _, rawKey := range in.DeletedDocKeys {
+		dk := strings.TrimSpace(rawKey)
+		if dk == "" {
+			return SyncResult{}, errValidation("deleted_doc_keys contiene una clave vacía")
+		}
+		if _, dup := deletedDocKeys[dk]; dup {
+			return SyncResult{}, errValidation(fmt.Sprintf("doc_key duplicado en deleted_doc_keys: %q", dk))
+		}
+		if _, inDocs := submittedDocKeys[dk]; inDocs {
+			return SyncResult{}, errValidation(fmt.Sprintf("doc_key %q no puede resolverse como actualizado y eliminado simultáneamente", dk))
+		}
+		deletedDocKeys[dk] = struct{}{}
+		delete(resolvedDocs, dk)
+		delete(resolvedRaw, dk)
+	}
+
+	// Aplicar resolución de reglas interdocumento.
+	finalRules := mergeRes.Rules
+	finalRulesYAML := mergeRes.RulesYAML
+	hasFinalRules := mergeRes.HasRules
+	rulesUpdated := false
+	switch {
+	case in.DeleteRules:
+		finalRules = nil
+		finalRulesYAML = ""
+		hasFinalRules = false
+		rulesUpdated = true
+	case in.RulesYAML != nil:
+		normRules := string(clause.Normalize([]byte(*in.RulesYAML)))
+		rs, rErr := dag.ParseRules([]byte(normRules))
+		if rErr != nil {
+			return SyncResult{}, mapDomainError(rErr)
+		}
+		rsCopy := rs
+		finalRules = &rsCopy
+		finalRulesYAML = normRules
+		hasFinalRules = true
+		rulesUpdated = true
+	}
+
+	// Verificar cobertura total de todos los objetivos en conflicto.
+	var missingTargets []string
+	for dk := range conflictDocKeys {
+		_, okDoc := submittedDocKeys[dk]
+		_, okDel := deletedDocKeys[dk]
+		if !okDoc && !okDel {
+			missingTargets = append(missingTargets, dk)
+		}
+	}
+	if hasRulesConflict && in.RulesYAML == nil && !in.DeleteRules {
+		missingTargets = append(missingTargets, ".lexdag/rules.yaml")
+	}
+	if len(missingTargets) > 0 {
+		sort.Strings(missingTargets)
+		return SyncResult{}, errValidation(fmt.Sprintf("faltan resoluciones explícitas para: %s", strings.Join(missingTargets, ", ")))
+	}
+
+	sortedKeys := make([]string, 0, len(resolvedDocs))
+	for k := range resolvedDocs {
+		sortedKeys = append(sortedKeys, k)
+	}
+	sort.Strings(sortedKeys)
+
+	entries := make([]dag.TreeEntry, 0, len(sortedKeys))
+	for _, k := range sortedKeys {
+		hRes, hErr := dag.HashDocV1(resolvedDocs[k])
+		if hErr != nil {
+			return SyncResult{}, mapDomainError(hErr)
+		}
+		entries = append(entries, dag.TreeEntry{
+			DocKey:      k,
+			DocTreeHash: hRes.DocTreeHash,
+		})
+	}
+
+	var (
+		rulesYAMLPtr *string
+		rulesHash    string
+	)
+	if hasFinalRules && finalRules != nil {
+		ry := finalRulesYAML
+		rulesYAMLPtr = &ry
+		rulesHash = dag.HashRulesV1(*finalRules)
+	}
+	repoTreeHash, err := dag.HashTreeV1(entries, rulesHash)
+	if err != nil {
+		return SyncResult{}, mapDomainError(err)
+	}
+
+	finalTree := dag.TreeMergeResult{
+		Documents:    resolvedDocs,
+		RawMarkdown:  resolvedRaw,
+		Rules:        finalRules,
+		RulesYAML:    finalRulesYAML,
+		HasRules:     hasFinalRules,
+		RepoTreeHash: repoTreeHash,
+	}
+
+	preparedDocs, _, err := serializePreparedDocs(finalTree)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	checks := computeDeterministicChecks(finalTree)
+	if s.outbox != nil {
+		checks = append(checks, makeComputedCheck(CheckRAGContradictions, CheckStatusPending, nil, "análisis RAG en cola"))
+	}
+
+	now := s.nowUTC()
+	authoredAt := now.Format(time.RFC3339Nano)
+	signedCommit, err := dag.SignCommit(dag.CommitPayload{
+		Version:             dag.HashVersionV1,
+		RepoTreeHash:        repoTreeHash,
+		ParentHashes:        []string{expectedSource, expectedTarget},
+		AuthorID:            orgCtx.Principal.UserID.String(),
+		TimestampRFC3339UTC: authoredAt,
+		Message:             msg,
+	}, s.signer)
+	if err != nil {
+		return SyncResult{}, mapDomainError(err)
+	}
+
+	serverKeyID := signedCommit.KeyID
+	var (
+		checkSummaries []CheckSummary
+		shouldNotify   bool
+	)
+
+	err = postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
+		prRow, err := q.GetPullRequestByOrgRepoAndIDForUpdate(ctx, db.GetPullRequestByOrgRepoAndIDForUpdateParams{
+			OrganizationID: orgCtx.OrganizationID,
+			RepoID:         repoID,
+			ID:             prID,
+		})
+		if err != nil {
+			return postgres.MapError(err)
+		}
+		if prRow.Status != StatusOpen {
+			return errConflict("el PR dejó de estar abierto concurrentemente")
+		}
+
+		targetBranch, err := q.GetBranch(ctx, db.GetBranchParams{
+			OrganizationID: orgCtx.OrganizationID,
+			RepoID:         repoID,
+			Name:           defaultBranchName,
+		})
+		if err != nil {
+			return postgres.MapError(err)
+		}
+		if targetBranch.HeadCommitHash != expectedTarget {
+			return errNonFastForward("conflicto CAS: main avanzó concurrentemente; recargue antes de resolver")
+		}
+
+		if _, err := q.InsertCommit(ctx, db.InsertCommitParams{
+			OrganizationID:      orgCtx.OrganizationID,
+			RepoID:              repoID,
+			CommitHash:          signedCommit.CommitHash,
+			Version:             dag.HashVersionV1,
+			RepoTreeHash:        repoTreeHash,
+			ParentHashes:        []string{expectedSource, expectedTarget},
+			AuthorID:            orgCtx.Principal.UserID,
+			AuthoredAtRfc3339:   authoredAt,
+			ServerReceivedAt:    pgtype.Timestamptz{Time: now, Valid: true},
+			Message:             msg,
+			GateAttestationHash: "",
+			RulesYaml:           rulesYAMLPtr,
+			RulesHash:           rulesHash,
+			SignerType:          "server",
+			UserKeyID:           nil,
+			ServerKeyID:         &serverKeyID,
+			SignatureHex:        signedCommit.SignatureHex,
+			IsPureSync:          false,
+		}); err != nil {
+			if isUniqueViolation(err) {
+				return errNonFastForward("conflicto CAS: la confirmación de resolución ya existe")
+			}
+			return err
+		}
+
+		for _, d := range preparedDocs {
+			if _, err := q.InsertCommitDocument(ctx, db.InsertCommitDocumentParams{
+				OrganizationID: orgCtx.OrganizationID,
+				RepoID:         repoID,
+				CommitHash:     signedCommit.CommitHash,
+				DocKey:         d.docKey,
+				Title:          d.title,
+				DocType:        d.docType,
+				DocTreeHash:    d.docTreeHash,
+				PreambleHash:   d.preambleHash,
+				RawMarkdown:    d.rawMarkdown,
+				TermsJson:      d.termsJSON,
+				ClausesJson:    d.clausesJSON,
+			}); err != nil {
+				return err
+			}
+		}
+
+		if _, err := q.UpdateBranchHeadCAS(ctx, db.UpdateBranchHeadCASParams{
+			NewHeadCommitHash:  signedCommit.CommitHash,
+			UpdatedAt:          pgtype.Timestamptz{Time: now, Valid: true},
+			OrganizationID:     orgCtx.OrganizationID,
+			RepoID:             repoID,
+			Name:               prRow.SourceBranch,
+			ExpectedParentHash: expectedSource,
+		}); err != nil {
+			if errors.Is(postgres.MapError(err), postgres.ErrNotFound) {
+				return errNonFastForward("conflicto CAS: la rama origen avanzó concurrentemente")
+			}
+			return err
+		}
+
+		if _, err := q.UpdatePullRequestSyncHeads(ctx, db.UpdatePullRequestSyncHeadsParams{
+			OrganizationID: orgCtx.OrganizationID,
+			RepoID:         repoID,
+			ID:             prID,
+			BaseCommitHash: expectedTarget,
+			HeadCommitHash: signedCommit.CommitHash,
+			UpdatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+		}); err != nil {
+			return err
+		}
+
+		checkSummaries, err = upsertChecks(ctx, q, orgCtx.OrganizationID, repoID, prID, signedCommit.CommitHash, expectedTarget, checks, now)
+		if err != nil {
+			return err
+		}
+		if s.outbox != nil {
+			payload, err := marshalRAGPayload(repoID, prID, signedCommit.CommitHash, expectedTarget)
+			if err != nil {
+				return err
+			}
+			enqRes, err := s.outbox.EnqueueTx(ctx, q, outbox.EnqueueRequest{
+				OrganizationID: orgCtx.OrganizationID,
+				JobType:        outbox.JobTypePRCheckRAG,
+				DedupeKey:      RAGCheckDedupeKey(prID, signedCommit.CommitHash, expectedTarget),
+				PayloadJSON:    payload,
+			}, now)
+			if err != nil {
+				return err
+			}
+			shouldNotify = enqRes.Enqueued
+		}
+
+		actorType, actorID, tokenID := auditActorFromOrgCtx(orgCtx)
+		_, err = postgres.AppendAuditLog(ctx, q, orgCtx.OrganizationID, s.signer, now, postgres.AuditInput{
+			ActorType:    actorType,
+			ActorID:      actorID,
+			TokenID:      tokenID,
+			Action:       auditActionPRConflictsResolved,
+			ResourceType: "pull_request",
+			ResourceID:   prID.String(),
+			Metadata: map[string]any{
+				"repo_id":            repoID.String(),
+				"pr_id":              prID.String(),
+				"commit_hash":        signedCommit.CommitHash,
+				"previous_head":      expectedSource,
+				"target_head_hash":   expectedTarget,
+				"resolved_doc_count": len(submittedDocKeys),
+				"deleted_doc_count":  len(deletedDocKeys),
+				"rules_updated":      rulesUpdated,
+			},
+		})
+		return err
+	})
+	if err != nil {
+		return SyncResult{}, err
+	}
+	if shouldNotify {
+		s.outbox.Notify()
+	}
+
+	return SyncResult{
+		PRID:           prID,
+		Synced:         true,
+		Status:         "resolved",
+		IsPureSync:     false,
+		CommitHash:     signedCommit.CommitHash,
+		TargetHeadHash: expectedTarget,
 		LCACommitHash:  lcaHash,
 		Checks:         checkSummaries,
 	}, nil

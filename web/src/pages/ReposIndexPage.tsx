@@ -1,14 +1,35 @@
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { Archive, FileText, FolderGit2, GitBranch, GitPullRequest, History } from "lucide-react";
-import { listRepos } from "@/lib/api/client";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Archive,
+  FileText,
+  FolderGit2,
+  GitBranch,
+  GitPullRequest,
+  History,
+  Plus,
+} from "lucide-react";
+import { createRepo, listRepos } from "@/lib/api/client";
 import { isApiProblemError } from "@/lib/api/errors";
-import { shortHash } from "@/lib/utils";
+import { useWorkspace } from "@/lib/workspace-context";
+import { canWriteRole, shortHash, validateRepoSlug } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { CopyButton } from "@/components/CopyButton";
 
 interface ReposIndexPageProps {
@@ -21,6 +42,22 @@ export function ReposIndexPage({
   includeArchived,
 }: ReposIndexPageProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { session } = useWorkspace();
+
+  const activeRole = (session.memberships ?? []).find(
+    (m) => m.organization_id === orgId,
+  )?.role;
+  const canWrite = canWriteRole(activeRole);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [slug, setSlug] = useState("");
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [slugError, setSlugError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const reposQuery = useQuery({
     queryKey: ["repos", orgId, includeArchived],
@@ -37,8 +74,48 @@ export function ReposIndexPage({
     });
   };
 
+  const handleCreateRepo = async (e: FormEvent) => {
+    e.preventDefault();
+    const sErr = validateRepoSlug(slug);
+    const nErr = name.trim().length === 0 ? "Ingresa un nombre legible para el repositorio." : null;
+    setSlugError(sErr);
+    setNameError(nErr);
+    if (sErr || nErr) return;
+
+    setCreateError(null);
+    setCreating(true);
+    try {
+      const created = await createRepo(orgId, {
+        slug: slug.trim(),
+        name: name.trim(),
+        description,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["repos", orgId] });
+      setSlug("");
+      setName("");
+      setDescription("");
+      setCreateOpen(false);
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/branches/$branch/docs",
+        params: {
+          orgId,
+          repoId: created.id,
+          branch: created.default_branch || "main",
+        },
+      });
+    } catch (err) {
+      if (isApiProblemError(err)) {
+        setCreateError(err.detail);
+      } else {
+        setCreateError("No fue posible crear el repositorio contractual.");
+      }
+    } finally {
+      setCreating(false);
+    }
+  };
+
   return (
-    <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
+    <main data-testid="repos-index-page" className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#C8C0B2] pb-4">
         <div>
           <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1E2028]">
@@ -50,16 +127,106 @@ export function ReposIndexPage({
           </p>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#8F8677] bg-white px-3 py-1.5 text-sm text-[#1E2028]">
-          <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(e) => handleToggleArchived(e.target.checked)}
-            className="h-4 w-4 accent-[#1E3A5F]"
-          />
-          <span>Incluir archivados</span>
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#8F8677] bg-white px-3 py-1.5 text-sm text-[#1E2028]">
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(e) => handleToggleArchived(e.target.checked)}
+              className="h-4 w-4 accent-[#1E3A5F]"
+            />
+            <span>Incluir archivados</span>
+          </label>
+          {canWrite ? (
+            <Button data-testid="create-repo-toggle" size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Nuevo repositorio
+            </Button>
+          ) : null}
+        </div>
       </div>
+
+      <AlertDialog
+        open={createOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setSlugError(null);
+            setNameError(null);
+            setCreateError(null);
+          }
+          setCreateOpen(nextOpen);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Nuevo repositorio contractual</AlertDialogTitle>
+            <AlertDialogDescription>
+              Crea un repositorio con rama principal protegida{" "}
+              <code className="font-mono text-xs">main</code> y confirmación
+              génesis firmada por el servidor.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <form data-testid="create-repo-form" onSubmit={(e) => void handleCreateRepo(e)} className="space-y-4">
+            {createError ? (
+              <Alert variant="danger" role="alert">
+                <AlertDescription>{createError}</AlertDescription>
+              </Alert>
+            ) : null}
+            <Field>
+              <FieldLabel htmlFor="new-repo-slug">Slug</FieldLabel>
+              <Input
+                id="new-repo-slug"
+                placeholder="contratos-saas-2026"
+                value={slug}
+                onChange={(e) => {
+                  setSlug(e.target.value);
+                  if (slugError) setSlugError(null);
+                }}
+                aria-invalid={Boolean(slugError)}
+              />
+              {slugError ? <FieldError>{slugError}</FieldError> : null}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="new-repo-name">Nombre</FieldLabel>
+              <Input
+                id="new-repo-name"
+                placeholder="Contratos SaaS 2026"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (nameError) setNameError(null);
+                }}
+                aria-invalid={Boolean(nameError)}
+              />
+              {nameError ? <FieldError>{nameError}</FieldError> : null}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="new-repo-description">
+                Descripción (opcional, sin PII)
+              </FieldLabel>
+              <Textarea
+                id="new-repo-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+              />
+            </Field>
+            <AlertDialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreateOpen(false)}
+                disabled={creating}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={creating}>
+                {creating ? "Creando…" : "Crear repositorio"}
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {reposQuery.isLoading ? (
         <div
@@ -99,7 +266,7 @@ export function ReposIndexPage({
           </AlertDescription>
         </Alert>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div data-testid="repos-list" className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {repos.map((repo) => {
             const branch = repo.default_branch || "main";
             return (

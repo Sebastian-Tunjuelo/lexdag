@@ -329,4 +329,117 @@ doc_type: csa
 			}
 		})
 	})
+
+	t.Run("RF-1: ThreeWayMergeTreesForResolution conserva documentos y reglas no conflictivos", func(t *testing.T) {
+		baseShared := mustParseDocForTreeTest(t, `---
+doc_key: sla
+title: SLA Base
+doc_type: sla
+---
+
+## 1. Disponibilidad {#disp}
+
+El servicio operará al 99.5%.
+`)
+		oursShared := mustParseDocForTreeTest(t, `---
+doc_key: sla
+title: SLA Base
+doc_type: sla
+---
+
+## 1. Disponibilidad {#disp}
+
+El servicio operará al 99.9%.
+`)
+		theirsShared := mustParseDocForTreeTest(t, `---
+doc_key: sla
+title: SLA Base
+doc_type: sla
+---
+
+## 1. Disponibilidad {#disp}
+
+El servicio operará al 99.8%.
+`)
+		theirsNew := mustParseDocForTreeTest(t, `---
+doc_key: dpa
+title: DPA Main
+doc_type: dpa
+---
+
+## 1. Datos {#datos}
+
+Tratamiento bajo instrucciones escritas.
+`)
+		oursNew := mustParseDocForTreeTest(t, `---
+doc_key: anexo
+title: Anexo Ours
+doc_type: csa
+---
+
+## 1. Soporte {#soporte}
+
+Soporte horario laboral.
+`)
+		theirsRulesYAML := `version: 1
+rules:
+  - id: r1
+    left: { doc_key: sla, term: plazo }
+    op: ">="
+    right: { doc_key: dpa, term: plazo }
+    message: "SLA debe cubrir DPA"
+`
+		theirsRules, err := ParseRules([]byte(theirsRulesYAML))
+		if err != nil {
+			t.Fatalf("ParseRules: %v", err)
+		}
+
+		// ThreeWayMergeTrees mantiene el contrato original (Documents == nil en conflicto).
+		orig, err := ThreeWayMergeTrees(
+			map[string]*clause.Document{"sla": baseShared},
+			map[string]*clause.Document{"sla": oursShared, "anexo": oursNew},
+			map[string]*clause.Document{"sla": theirsShared, "dpa": theirsNew},
+			nil, nil, &theirsRules,
+			"", "", theirsRulesYAML,
+		)
+		if err != nil {
+			t.Fatalf("ThreeWayMergeTrees error: %v", err)
+		}
+		if !orig.HasConflicts() || orig.Documents != nil {
+			t.Fatalf("contrato original roto: conflicts=%d docsNil=%v", len(orig.Conflicts), orig.Documents == nil)
+		}
+
+		// ThreeWayMergeTreesForResolution conserva no conflictivos de ours y theirs.
+		res, err := ThreeWayMergeTreesForResolution(
+			map[string]*clause.Document{"sla": baseShared},
+			map[string]*clause.Document{"sla": oursShared, "anexo": oursNew},
+			map[string]*clause.Document{"sla": theirsShared, "dpa": theirsNew},
+			nil, nil, &theirsRules,
+			"", "", theirsRulesYAML,
+		)
+		if err != nil {
+			t.Fatalf("ThreeWayMergeTreesForResolution error: %v", err)
+		}
+		if !res.HasConflicts() || len(res.Conflicts) != 1 || res.Conflicts[0].DocKey != "sla" {
+			t.Fatalf("conflictos inesperados: %+v", res.Conflicts)
+		}
+		if _, hasSLA := res.Documents["sla"]; hasSLA {
+			t.Fatalf("el documento en conflicto sla no debe estar en Documents")
+		}
+		if _, hasDPA := res.Documents["dpa"]; !hasDPA {
+			t.Fatalf("esperaba conservar dpa no conflictivo de theirs")
+		}
+		if _, hasAnexo := res.Documents["anexo"]; !hasAnexo {
+			t.Fatalf("esperaba conservar anexo no conflictivo de ours")
+		}
+		if res.RawMarkdown["dpa"] == "" || res.RawMarkdown["anexo"] == "" {
+			t.Fatalf("esperaba RawMarkdown renderizado para documentos no conflictivos")
+		}
+		if !res.HasRules || res.Rules == nil || len(res.Rules.Rules) != 1 {
+			t.Fatalf("esperaba conservar reglas no conflictivas de theirs")
+		}
+		if res.RepoTreeHash != "" {
+			t.Fatalf("RepoTreeHash debe quedar vacío mientras existan conflictos, obtuve %q", res.RepoTreeHash)
+		}
+	})
 }

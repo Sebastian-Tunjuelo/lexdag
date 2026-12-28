@@ -146,8 +146,126 @@ jobs:
       - name: Pruebas Vitest (RF-2..RF-6)
         run: npm --prefix web test
 
+      - name: Compuerta de calidad E2E (check-e2e-quality)
+        run: go run ./cmd/guardrails check-e2e-quality
+
       - name: Compilar bundle de producción
         run: npm --prefix web run build
+
+  e2e:
+    name: E2E Playwright real (lexdagd + PostgreSQL 17 + MinIO + Chromium)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: lexdag
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: lexdag_dev_postgres_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lexdag"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      LEXDAG_APP_DSN: postgres://lexdag_app:lexdag_dev_app_password@localhost:5432/lexdag?sslmode=disable
+      LEXDAG_WORKER_DSN: postgres://lexdag_worker:lexdag_dev_worker_password@localhost:5432/lexdag?sslmode=disable
+      LEXDAG_MIGRATOR_DSN: postgres://lexdag_migrator:lexdag_dev_migrator_password@localhost:5432/lexdag?sslmode=disable
+      LEXDAG_SUPERUSER_DSN: postgres://postgres:lexdag_dev_postgres_password@localhost:5432/lexdag?sslmode=disable
+      LEXDAG_S3_ENDPOINT: http://localhost:9000
+      LEXDAG_S3_REGION: us-east-1
+      LEXDAG_S3_BUCKET: lexdag-evidence-test
+      LEXDAG_S3_ACCESS_KEY_ID: lexdag_dev_minio
+      LEXDAG_S3_SECRET_ACCESS_KEY: lexdag_dev_minio_password
+      LEXDAG_S3_USE_PATH_STYLE: "true"
+      LEXDAG_S3_AUTO_CREATE_BUCKET: "true"
+      LEXDAG_ALLOW_DEMO_SEED: "true"
+      LEXDAG_SEED_PASSWORD: LexdagDemo2026!
+      LEXDAG_AI_PROVIDER: fake
+      LEXDAG_COOKIE_SECURE: "false"
+      LEXDAG_ALLOWED_ORIGINS: http://127.0.0.1:5173
+      LEXDAG_SIGNING_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      LEXDAG_LISTEN_ADDR: 127.0.0.1:8080
+      LEXDAG_E2E_BASE_URL: http://127.0.0.1:5173
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Go desde go.mod
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar cliente psql
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Levantar MinIO local
+        run: |
+          docker run -d --name minio \
+            -p 9000:9000 \
+            -e MINIO_ROOT_USER=lexdag_dev_minio \
+            -e MINIO_ROOT_PASSWORD=lexdag_dev_minio_password \
+            pgsty/minio:latest server /data
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:9000/minio/health/live >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MinIO no respondió en /minio/health/live"
+          exit 1
+
+      - name: Crear roles sin BYPASSRLS y aplicar migraciones
+        run: |
+          psql "$LEXDAG_SUPERUSER_DSN" -v ON_ERROR_STOP=1 -f docker/postgres/init/01-roles.sql
+          go tool -modfile tools.mod goose -dir internal/storage/postgres/migrations postgres "$LEXDAG_MIGRATOR_DSN" up
+
+      - name: Sembrar dataset demo (lexdagd seed)
+        run: go run ./cmd/lexdagd seed
+
+      - name: Instalar dependencias web y Chromium Playwright
+        run: |
+          npm --prefix web ci
+          npx --prefix web playwright install --with-deps chromium
+
+      - name: Ejecutar lexdagd, Vite y suite E2E Playwright
+        run: |
+          go run ./cmd/lexdagd > /tmp/lexdagd.log 2>&1 &
+          API_PID=$!
+          VITE_API_TARGET=http://127.0.0.1:8080 npm --prefix web run dev -- --host 127.0.0.1 > /tmp/vite.log 2>&1 &
+          VITE_PID=$!
+          trap 'kill $API_PID $VITE_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8080/healthz >/dev/null && curl -sf http://127.0.0.1:5173/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8080/healthz >/dev/null
+          curl -sf http://127.0.0.1:5173/ >/dev/null
+
+          npm --prefix web run test:e2e
+
+      - name: Subir artefactos Playwright en caso de fallo
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+          retention-days: 7
 
   docker:
     name: Imagen Docker multi-stage nonroot (lexdagd)

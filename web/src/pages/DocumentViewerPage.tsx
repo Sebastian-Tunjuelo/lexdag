@@ -1,27 +1,50 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   BookOpen,
+  GitBranch,
   History,
   Link2,
+  Pencil,
+  Save,
+  Shield,
+  Trash2,
 } from "lucide-react";
 import {
+  createCommit,
   getBranchDocument,
+  getBranchTree,
   getRepo,
   parseMarkdown,
   type ClauseSnapshot,
 } from "@/lib/api/client";
 import { isApiProblemError } from "@/lib/api/errors";
-import { cn, shortHash } from "@/lib/utils";
+import { useWorkspace } from "@/lib/workspace-context";
+import { canWriteRole, cn, shortHash } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BranchWorkspaceLayout } from "@/components/BranchWorkspaceLayout";
 import { CopyButton } from "@/components/CopyButton";
+import { CreateBranchDialog } from "@/components/CreateBranchDialog";
 import { DocumentBlamePanel } from "@/components/DocumentBlamePanel";
+import {
+  MarkdownSplitEditor,
+  type MarkdownValidationState,
+} from "@/components/MarkdownSplitEditor";
 
 interface DocumentViewerPageProps {
   orgId: string;
@@ -29,7 +52,7 @@ interface DocumentViewerPageProps {
   branch: string;
   docKey: string;
   clauseId?: string;
-  panel: "reader" | "blame";
+  panel: "reader" | "blame" | "edit";
 }
 
 function headingTagClass(level: number): string {
@@ -74,10 +97,22 @@ export function DocumentViewerPage({
   panel,
 }: DocumentViewerPageProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { session } = useWorkspace();
+
+  const activeRole = (session.memberships ?? []).find(
+    (m) => m.organization_id === orgId,
+  )?.role;
+  const canWrite = canWriteRole(activeRole);
 
   const repoQuery = useQuery({
     queryKey: ["repo", orgId, repoId],
     queryFn: () => getRepo(orgId, repoId),
+  });
+
+  const treeQuery = useQuery({
+    queryKey: ["branch-tree", orgId, repoId, branch],
+    queryFn: () => getBranchTree(orgId, repoId, branch),
   });
 
   const docQuery = useQuery({
@@ -87,6 +122,53 @@ export function DocumentViewerPage({
 
   const doc = docQuery.data;
   const hasPreamble = Boolean(doc && doc.preamble_hash !== "");
+  const isProtected = Boolean(treeQuery.data?.is_protected ?? branch === "main");
+  const headHash = treeQuery.data?.head_commit_hash ?? doc?.commit_hash ?? "";
+
+  const [draftMarkdown, setDraftMarkdown] = useState("");
+  const [commitMessage, setCommitMessage] = useState("");
+  const [validation, setValidation] = useState<MarkdownValidationState>({
+    valid: false,
+    parsing: false,
+    errorCode: null,
+    errorDetail: null,
+    rateLimited: false,
+    docTreeHash: null,
+    docKey: null,
+  });
+  const [messageError, setMessageError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isCASConflict, setIsCASConflict] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteMsg, setDeleteMsg] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [isDeleteCASConflict, setIsDeleteCASConflict] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [newBranchOpen, setNewBranchOpen] = useState(false);
+  const draftLoadedKeyRef = useRef<string | null>(null);
+  const docIdentity = `${orgId}:${repoId}:${branch}:${docKey}`;
+
+  // Reinicia errores y borradores transitorios al cambiar de documento, rama o repositorio.
+  useEffect(() => {
+    draftLoadedKeyRef.current = null;
+    setCommitMessage("");
+    setMessageError(null);
+    setSaveError(null);
+    setIsCASConflict(false);
+    setDeleteOpen(false);
+    setDeleteMsg("");
+    setDeleteError(null);
+    setIsDeleteCASConflict(false);
+  }, [docIdentity]);
+
+  // Carga el borrador una sola vez por documento al entrar a edición (no pisa cambios en refetches).
+  useEffect(() => {
+    if (panel === "edit" && doc?.raw_markdown && draftLoadedKeyRef.current !== docIdentity) {
+      setDraftMarkdown(doc.raw_markdown);
+      draftLoadedKeyRef.current = docIdentity;
+    }
+  }, [panel, doc?.raw_markdown, docIdentity]);
 
   // Fuente única Go: solo invocamos POST /api/v1/parse cuando existe preámbulo,
   // cacheando de forma inmutable por doc_tree_hash.
@@ -138,15 +220,114 @@ export function DocumentViewerPage({
     }
   }, [panel, clauseId, doc, clauseMissing]);
 
-  const handleSelectPanel = (nextPanel: "reader" | "blame") => {
+  const handleSelectPanel = (nextPanel: "reader" | "blame" | "edit") => {
+    if (nextPanel === "edit" && doc?.raw_markdown) {
+      setDraftMarkdown(doc.raw_markdown);
+      draftLoadedKeyRef.current = docIdentity;
+      setSaveError(null);
+      setIsCASConflict(false);
+    }
     void navigate({
       to: "/orgs/$orgId/repos/$repoId/branches/$branch/docs/$docKey",
       params: { orgId, repoId, branch, docKey },
       search: {
-        clause: clauseId || undefined,
+        clause: nextPanel === "edit" ? undefined : clauseId || undefined,
         panel: nextPanel,
       },
     });
+  };
+
+  const invalidateAfterCommit = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["branches", orgId, repoId] }),
+      queryClient.invalidateQueries({ queryKey: ["branch-tree", orgId, repoId, branch] }),
+      queryClient.invalidateQueries({ queryKey: ["branch-doc", orgId, repoId, branch] }),
+      queryClient.invalidateQueries({ queryKey: ["branch-rules", orgId, repoId, branch] }),
+      queryClient.invalidateQueries({ queryKey: ["commits", orgId, repoId] }),
+      queryClient.invalidateQueries({ queryKey: ["prs", orgId, repoId] }),
+      queryClient.invalidateQueries({ queryKey: ["pr-detail", orgId, repoId] }),
+      queryClient.invalidateQueries({ queryKey: ["pr-diff", orgId, repoId] }),
+    ]);
+  };
+
+  const handleSaveCommit = async (e: FormEvent) => {
+    e.preventDefault();
+    const msg = commitMessage.trim();
+    if (!msg || msg.length > 500) {
+      setMessageError("Escribe un mensaje de confirmación de 1 a 500 caracteres (sin PII).");
+      return;
+    }
+    if (!headHash || !validation.valid) return;
+
+    setMessageError(null);
+    setSaveError(null);
+    setIsCASConflict(false);
+    setSaving(true);
+    try {
+      await createCommit(orgId, repoId, branch, {
+        expected_parent_hash: headHash,
+        message: msg,
+        documents: [{ markdown: draftMarkdown }],
+      });
+      setCommitMessage("");
+      await invalidateAfterCommit();
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/branches/$branch/docs/$docKey",
+        params: {
+          orgId,
+          repoId,
+          branch,
+          docKey: validation.docKey ?? docKey,
+        },
+        search: { panel: "reader" },
+      });
+    } catch (err) {
+      if (isApiProblemError(err)) {
+        setSaveError(err.detail);
+        setIsCASConflict(err.status === 409 && err.code === "NON_FAST_FORWARD");
+      } else {
+        setSaveError("No fue posible guardar la confirmación en la rama.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteDocument = async (e: FormEvent) => {
+    e.preventDefault();
+    const msg = deleteMsg.trim();
+    if (!msg || msg.length > 500) {
+      setDeleteError("Escribe un mensaje de confirmación de 1 a 500 caracteres.");
+      return;
+    }
+    if (!headHash) return;
+
+    setDeleteError(null);
+    setIsDeleteCASConflict(false);
+    setDeleting(true);
+    try {
+      await createCommit(orgId, repoId, branch, {
+        expected_parent_hash: headHash,
+        message: msg,
+        deleted_doc_keys: [docKey],
+      });
+      setDeleteOpen(false);
+      setDeleteMsg("");
+      await invalidateAfterCommit();
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/branches/$branch/docs",
+        params: { orgId, repoId, branch },
+      });
+    } catch (err) {
+      if (isApiProblemError(err)) {
+        setDeleteError(err.detail);
+        setIsDeleteCASConflict(err.status === 409 && err.code === "NON_FAST_FORWARD");
+      } else {
+        setDeleteError("No fue posible eliminar el documento.");
+      }
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleJumpToClause = (targetId: string) => {
@@ -219,7 +400,7 @@ export function DocumentViewerPage({
       clauses={clauses}
     >
       {/* Barra contextual */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#C8C0B2] bg-[#F3EFE7] px-4 py-2.5">
+      <div data-testid="document-viewer-page" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#C8C0B2] bg-[#F3EFE7] px-4 py-2.5">
         <nav aria-label="Miga de pan" className="flex flex-wrap items-center gap-1.5 text-xs text-[#545863]">
           <span className="font-medium text-[#1E2028]">
             {repoQuery.data?.name ?? shortHash(repoId, 8)}
@@ -238,6 +419,7 @@ export function DocumentViewerPage({
           >
             <button
               type="button"
+              data-testid="doc-reader-tab"
               onClick={() => handleSelectPanel("reader")}
               aria-pressed={panel === "reader"}
               className={cn(
@@ -252,6 +434,7 @@ export function DocumentViewerPage({
             </button>
             <button
               type="button"
+              data-testid="doc-blame-tab"
               onClick={() => handleSelectPanel("blame")}
               aria-pressed={panel === "blame"}
               className={cn(
@@ -264,6 +447,23 @@ export function DocumentViewerPage({
               <History className="h-3.5 w-3.5" aria-hidden="true" />
               Atribución (Blame)
             </button>
+            {canWrite && !isProtected ? (
+              <button
+                type="button"
+                data-testid="doc-edit-tab"
+                onClick={() => handleSelectPanel("edit")}
+                aria-pressed={panel === "edit"}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A5F]",
+                  panel === "edit"
+                    ? "bg-[#1E3A5F] text-white"
+                    : "text-[#545863] hover:text-[#1E2028]",
+                )}
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                Editar
+              </button>
+            ) : null}
           </div>
 
           <Button asChild variant="outline" size="sm">
@@ -278,6 +478,25 @@ export function DocumentViewerPage({
           </Button>
         </div>
       </div>
+
+      {canWrite && isProtected ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#9FB1C8] bg-[#EDF2F7] px-4 py-2.5 text-xs text-[#1E2028]">
+          <span className="inline-flex items-center gap-1.5">
+            <Shield className="h-3.5 w-3.5 text-[#1E3A5F]" aria-hidden="true" />
+            Rama protegida (<code className="font-mono">{branch}</code>): no se permite editar ni eliminar directamente aquí.
+          </span>
+          <Button
+            type="button"
+            data-testid="doc-create-branch-button"
+            variant="outline"
+            size="sm"
+            onClick={() => setNewBranchOpen(true)}
+          >
+            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+            Crear rama de trabajo para editar
+          </Button>
+        </div>
+      ) : null}
 
       {docQuery.isLoading ? (
         <div
@@ -312,7 +531,97 @@ export function DocumentViewerPage({
             </Button>
           </AlertDescription>
         </Alert>
-      ) : !doc ? null : panel === "blame" ? (
+      ) : !doc ? null : panel === "edit" && canWrite && !isProtected ? (
+        <form onSubmit={(e) => void handleSaveCommit(e)} className="space-y-4">
+          {saveError ? (
+            <Alert variant="danger" role="alert" aria-live="assertive">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              <AlertTitle>
+                {isCASConflict
+                  ? "Conflicto de concurrencia (409 NON_FAST_FORWARD)"
+                  : "No se pudo guardar la confirmación"}
+              </AlertTitle>
+              <AlertDescription className="space-y-2">
+                <p>{saveError}</p>
+                <p className="text-xs">
+                  Tu borrador permanece intacto en el editor para evitar pérdida de trabajo.
+                </p>
+                {isCASConflict ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSaveError(null);
+                      setIsCASConflict(false);
+                      void treeQuery.refetch();
+                      void docQuery.refetch();
+                    }}
+                  >
+                    Recargar HEAD actual
+                  </Button>
+                ) : null}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          <MarkdownSplitEditor
+            value={draftMarkdown}
+            onChange={setDraftMarkdown}
+            ariaLabel={`Editor Markdown de ${docKey}`}
+            onValidationChange={setValidation}
+          />
+
+          <div className="rounded-lg border border-[#C8C0B2] bg-white p-4 space-y-3">
+            <Field>
+              <FieldLabel htmlFor="edit-doc-commit-msg">
+                Mensaje de confirmación (sin datos personales / PII)
+              </FieldLabel>
+              <Input
+                id="edit-doc-commit-msg"
+                data-testid="doc-commit-message-input"
+                placeholder="Ejemplo: Ajustar plazo de respuesta en sección 2"
+                value={commitMessage}
+                onChange={(e) => {
+                  setCommitMessage(e.target.value);
+                  if (messageError) setMessageError(null);
+                }}
+                maxLength={500}
+                aria-invalid={Boolean(messageError)}
+              />
+              {messageError ? <FieldError>{messageError}</FieldError> : null}
+            </Field>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-[#9B2C2C] hover:text-[#7D1F1F]"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Eliminar documento
+                </Button>
+                <span className="text-xs text-[#545863]">
+                  Firma servidor Ed25519 (
+                  <code className="font-mono">signer_type: "server"</code>) · HEAD:{" "}
+                  <code className="font-mono">{shortHash(headHash, 10)}</code>
+                </span>
+              </div>
+              <Button
+                data-testid="doc-commit-submit"
+                type="submit"
+                disabled={saving || !validation.valid || !headHash}
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                {saving ? "Guardando…" : "Guardar confirmación"}
+              </Button>
+            </div>
+          </div>
+        </form>
+      ) : panel === "blame" ? (
         <DocumentBlamePanel
           orgId={orgId}
           repoId={repoId}
@@ -323,7 +632,7 @@ export function DocumentViewerPage({
           onClearClauseHistory={handleClearClauseBlame}
         />
       ) : (
-        <article className="rounded-lg border border-[#C8C0B2] bg-white p-6 sm:p-10 shadow-[0_1px_2px_rgba(30,32,40,0.04)]">
+        <article data-testid="doc-reader-panel" className="rounded-lg border border-[#C8C0B2] bg-white p-6 sm:p-10 shadow-[0_1px_2px_rgba(30,32,40,0.04)]">
           {/* Cabecera documental */}
           <header className="border-b border-[#C8C0B2] pb-6">
             <div className="flex flex-wrap items-center gap-2">
@@ -384,7 +693,7 @@ export function DocumentViewerPage({
                 Términos de portada (terms:)
               </h2>
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table data-testid="doc-terms-table" className="w-full text-left text-xs">
                   <thead className="border-b border-[#C8C0B2] text-[#545863]">
                     <tr>
                       <th className="py-2 pr-4 font-semibold">Clave</th>
@@ -508,7 +817,7 @@ export function DocumentViewerPage({
           ) : null}
 
           {/* Cláusulas */}
-          <div className="mt-8 space-y-6">
+          <div data-testid="doc-clauses-list" className="mt-8 space-y-6">
             {clauses.length === 0 ? (
               <p className="text-sm text-[#545863]">
                 Este documento no contiene cláusulas adicionales.
@@ -581,6 +890,78 @@ export function DocumentViewerPage({
           </div>
         </article>
       )}
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar documento «{docKey}»</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se creará una confirmación en{" "}
+              <code className="font-mono text-xs">{branch}</code> eliminando este
+              documento de la versión vigente de la rama. El historial previo se
+              conserva inmutable en el Merkle DAG.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <form onSubmit={(e) => void handleDeleteDocument(e)} className="space-y-4">
+            {deleteError ? (
+              <Alert variant="danger" role="alert">
+                <AlertDescription className="space-y-2">
+                  <p>{deleteError}</p>
+                  {isDeleteCASConflict ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setDeleteError(null);
+                        setIsDeleteCASConflict(false);
+                        void treeQuery.refetch();
+                        void docQuery.refetch();
+                      }}
+                    >
+                      Recargar HEAD actual
+                    </Button>
+                  ) : null}
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            <Field>
+              <FieldLabel htmlFor="delete-doc-msg">
+                Mensaje de confirmación (sin PII)
+              </FieldLabel>
+              <Input
+                id="delete-doc-msg"
+                placeholder={`Eliminar documento ${docKey}`}
+                value={deleteMsg}
+                onChange={(e) => setDeleteMsg(e.target.value)}
+                maxLength={500}
+              />
+            </Field>
+            <AlertDialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeleteOpen(false)}
+                disabled={deleting}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" variant="destructive" disabled={deleting}>
+                {deleting ? "Eliminando…" : "Confirmar eliminación"}
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <CreateBranchDialog
+        open={newBranchOpen}
+        onOpenChange={setNewBranchOpen}
+        orgId={orgId}
+        repoId={repoId}
+        fromBranch={branch}
+        navigateToDocKey={docKey}
+      />
     </BranchWorkspaceLayout>
   );
 }

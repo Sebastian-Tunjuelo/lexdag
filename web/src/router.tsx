@@ -13,6 +13,7 @@ import {
   getBranchTree,
   getRepo,
   listRepos,
+  type EvidenceKind,
   type PRStatusFilter,
   type SearchMode,
 } from "@/lib/api/client";
@@ -24,7 +25,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BranchWorkspaceLayout } from "@/components/BranchWorkspaceLayout";
 import { TopBar } from "@/components/TopBar";
 import { CommitHistoryPage } from "@/pages/CommitHistoryPage";
+import { DagGraphPage } from "@/pages/DagGraphPage";
 import { DocumentViewerPage } from "@/pages/DocumentViewerPage";
+import { EvidencePage } from "@/pages/EvidencePage";
+import { NewDocumentPage } from "@/pages/NewDocumentPage";
+import { PRConflictsPage } from "@/pages/PRConflictsPage";
 import { PRWorkspacePage } from "@/pages/PRWorkspacePage";
 import { ReposIndexPage } from "@/pages/ReposIndexPage";
 import { RulesViewerPage } from "@/pages/RulesViewerPage";
@@ -41,8 +46,24 @@ function cleanBoolean(value: unknown): boolean | undefined {
   return undefined;
 }
 
-function cleanPanel(value: unknown): "reader" | "blame" | undefined {
-  if (value === "blame" || value === "reader") return value;
+function cleanPanel(value: unknown): "reader" | "blame" | "edit" | undefined {
+  if (value === "blame" || value === "reader" || value === "edit") return value;
+  return undefined;
+}
+
+function cleanRulesMode(value: unknown): "view" | "edit" | undefined {
+  if (value === "view" || value === "edit") return value;
+  return undefined;
+}
+
+function cleanEvidenceKind(value: unknown): EvidenceKind | undefined {
+  if (
+    value === "clause_ref" ||
+    value === "attachment" ||
+    value === "external_url"
+  ) {
+    return value;
+  }
   return undefined;
 }
 
@@ -355,12 +376,21 @@ const branchDocsIndexRoute = createRoute({
   component: BranchDocsIndexView,
 });
 
+const newDocumentRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/orgs/$orgId/repos/$repoId/branches/$branch/docs/new",
+  component: function NewDocumentRouteComponent() {
+    const { orgId, repoId, branch } = newDocumentRoute.useParams();
+    return <NewDocumentPage orgId={orgId} repoId={repoId} branch={branch} />;
+  },
+});
+
 const docViewerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/orgs/$orgId/repos/$repoId/branches/$branch/docs/$docKey",
   validateSearch: (
     search: Record<string, unknown>,
-  ): { clause?: string; panel?: "reader" | "blame" } => ({
+  ): { clause?: string; panel?: "reader" | "blame" | "edit" } => ({
     clause: cleanString(search.clause),
     panel: cleanPanel(search.panel),
   }),
@@ -383,9 +413,37 @@ const docViewerRoute = createRoute({
 const rulesViewerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/orgs/$orgId/repos/$repoId/branches/$branch/rules",
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { mode?: "view" | "edit" } => ({
+    mode: cleanRulesMode(search.mode),
+  }),
   component: function RulesViewerRouteComponent() {
     const { orgId, repoId, branch } = rulesViewerRoute.useParams();
-    return <RulesViewerPage orgId={orgId} repoId={repoId} branch={branch} />;
+    const { mode } = rulesViewerRoute.useSearch();
+    return (
+      <RulesViewerPage
+        orgId={orgId}
+        repoId={repoId}
+        branch={branch}
+        mode={mode ?? "view"}
+      />
+    );
+  },
+});
+
+const evidenceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/orgs/$orgId/repos/$repoId/evidence",
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { kind?: EvidenceKind } => ({
+    kind: cleanEvidenceKind(search.kind),
+  }),
+  component: function EvidenceRouteComponent() {
+    const { orgId, repoId } = evidenceRoute.useParams();
+    const { kind } = evidenceRoute.useSearch();
+    return <EvidencePage orgId={orgId} repoId={repoId} kindFilter={kind} />;
   },
 });
 
@@ -400,6 +458,29 @@ const historyRoute = createRoute({
     const { commit } = historyRoute.useSearch();
     return (
       <CommitHistoryPage
+        orgId={orgId}
+        repoId={repoId}
+        branch={branch}
+        selectedCommitHash={commit}
+      />
+    );
+  },
+});
+
+const graphRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/orgs/$orgId/repos/$repoId/graph",
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { branch?: string; commit?: string } => ({
+    branch: cleanString(search.branch),
+    commit: cleanString(search.commit),
+  }),
+  component: function GraphRouteComponent() {
+    const { orgId, repoId } = graphRoute.useParams();
+    const { branch, commit } = graphRoute.useSearch();
+    return (
+      <DagGraphPage
         orgId={orgId}
         repoId={repoId}
         branch={branch}
@@ -434,17 +515,19 @@ const prsIndexRoute = createRoute({
   path: "/orgs/$orgId/repos/$repoId/prs",
   validateSearch: (
     search: Record<string, unknown>,
-  ): { status?: PRStatusFilter } => ({
+  ): { status?: PRStatusFilter; newFrom?: string } => ({
     status: cleanPRStatus(search.status),
+    newFrom: cleanString(search.newFrom),
   }),
   component: function PRsIndexRouteComponent() {
     const { orgId, repoId } = prsIndexRoute.useParams();
-    const { status } = prsIndexRoute.useSearch();
+    const { status, newFrom } = prsIndexRoute.useSearch();
     return (
       <PRWorkspacePage
         orgId={orgId}
         repoId={repoId}
         statusFilter={status ?? "open"}
+        newFromBranch={newFrom}
       />
     );
   },
@@ -455,20 +538,31 @@ const prDetailRoute = createRoute({
   path: "/orgs/$orgId/repos/$repoId/prs/$prId",
   validateSearch: (
     search: Record<string, unknown>,
-  ): { status?: PRStatusFilter } => ({
+  ): { status?: PRStatusFilter; resolved?: string } => ({
     status: cleanPRStatus(search.status),
+    resolved: cleanString(search.resolved),
   }),
   component: function PRDetailRouteComponent() {
     const { orgId, repoId, prId } = prDetailRoute.useParams();
-    const { status } = prDetailRoute.useSearch();
+    const { status, resolved } = prDetailRoute.useSearch();
     return (
       <PRWorkspacePage
         orgId={orgId}
         repoId={repoId}
         prId={prId}
         statusFilter={status ?? "open"}
+        resolvedNotice={resolved === "1"}
       />
     );
+  },
+});
+
+const prConflictsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/orgs/$orgId/repos/$repoId/prs/$prId/conflicts",
+  component: function PRConflictsRouteComponent() {
+    const { orgId, repoId, prId } = prConflictsRoute.useParams();
+    return <PRConflictsPage orgId={orgId} repoId={repoId} prId={prId} />;
   },
 });
 
@@ -477,12 +571,16 @@ export const routeTree = rootRoute.addChildren([
   reposIndexRoute,
   repoIndexRoute,
   branchDocsIndexRoute,
+  newDocumentRoute,
   docViewerRoute,
   rulesViewerRoute,
+  evidenceRoute,
   historyRoute,
+  graphRoute,
   searchRoute,
   prsIndexRoute,
   prDetailRoute,
+  prConflictsRoute,
 ]);
 
 export function createAppRouter(history?: RouterHistory) {

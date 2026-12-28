@@ -2981,6 +2981,87 @@
         ],
         "type": "object"
       },
+      "ResolveSyncDocInput": {
+        "additionalProperties": false,
+        "properties": {
+          "markdown": {
+            "description": "Contenido Markdown completo del documento resuelto.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "markdown"
+        ],
+        "type": "object"
+      },
+      "ResolveSyncInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/schemas/ResolveSyncInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "delete_rules": {
+            "description": "Indica eliminación explícita de .lexdag/rules.yaml.",
+            "type": "boolean"
+          },
+          "deleted_doc_keys": {
+            "description": "Claves doc_key eliminadas explícitamente para resolver conflictos.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "documents": {
+            "description": "Documentos Markdown completos que resuelven conflictos.",
+            "items": {
+              "$ref": "#/components/schemas/ResolveSyncDocInput"
+            },
+            "maxItems": 50,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "expected_source_head": {
+            "description": "Head vigente de la rama origen (CAS).",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "expected_target_head": {
+            "description": "Head vigente de main (CAS).",
+            "maxLength": 64,
+            "minLength": 64,
+            "type": "string"
+          },
+          "message": {
+            "description": "Mensaje de confirmación de la resolución (sin PII).",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rules_yaml": {
+            "description": "Contenido YAML completo de .lexdag/rules.yaml resuelto.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_source_head",
+          "expected_target_head",
+          "message"
+        ],
+        "type": "object"
+      },
       "RetryChecksResult": {
         "additionalProperties": false,
         "properties": {
@@ -7021,6 +7102,87 @@
           }
         ],
         "summary": "Sincronizar rama origen con main (is_pure_sync o 409 MERGE_CONFLICT)",
+        "tags": [
+          "Propuestas de Cambio"
+        ]
+      }
+    },
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/sync/resolve": {
+      "post": {
+        "operationId": "org-prs-sync-resolve",
+        "parameters": [
+          {
+            "description": "UUID de la organización.",
+            "in": "path",
+            "name": "orgId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la organización.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID del repositorio.",
+            "in": "path",
+            "name": "repoId",
+            "required": true,
+            "schema": {
+              "description": "UUID del repositorio.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID de la propuesta de cambio.",
+            "in": "path",
+            "name": "prId",
+            "required": true,
+            "schema": {
+              "description": "UUID de la propuesta de cambio.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveSyncInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Resolver conflictos 3-way de un PR con commit de 2 padres (is_pure_sync=false)",
         "tags": [
           "Propuestas de Cambio"
         ]

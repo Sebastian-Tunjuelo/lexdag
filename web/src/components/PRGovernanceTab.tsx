@@ -100,9 +100,9 @@ export function PRGovernanceTab({
   };
 
   return (
-    <div className="space-y-4">
+    <div data-testid="pr-governance-tab" className="space-y-4">
       {pr.status === "merged" || mergeResult?.merged ? (
-        <Card className="border-[#8CC0A4] bg-[#EAF4EE]/70">
+        <Card data-testid="pr-merged-summary" className="border-[#8CC0A4] bg-[#EAF4EE]/70">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-lg text-[#165435]">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -225,6 +225,7 @@ export function PRGovernanceTab({
 
             <div className="flex flex-wrap gap-2">
               <Button
+                data-testid="pr-approve-button"
                 variant="success"
                 disabled={reviewPending}
                 onClick={() => void handleReviewClick("approved")}
@@ -233,6 +234,7 @@ export function PRGovernanceTab({
                 {reviewPending ? "Enviando…" : "Aprobar revisión"}
               </Button>
               <Button
+                data-testid="pr-request-changes-button"
                 variant="destructive"
                 disabled={reviewPending}
                 onClick={() => void handleReviewClick("changes_requested")}
@@ -298,6 +300,7 @@ export function PRGovernanceTab({
             )}
 
             <Button
+              data-testid="pr-merge-button"
               variant="default"
               disabled={!mergeButtonEnabled}
               aria-describedby={!readyToMerge ? "merge-blocked-reason" : undefined}
@@ -308,7 +311,7 @@ export function PRGovernanceTab({
             </Button>
 
             <AlertDialog open={mergeDialogOpen} onOpenChange={setMergeDialogOpen}>
-              <AlertDialogContent>
+              <AlertDialogContent data-testid="pr-merge-confirm-dialog">
                 <AlertDialogHeader>
                   <AlertDialogTitle>Confirmar fusión en main</AlertDialogTitle>
                   <AlertDialogDescription>
@@ -369,6 +372,7 @@ export function PRGovernanceTab({
                     Cancelar
                   </Button>
                   <Button
+                    data-testid="pr-merge-confirm-button"
                     variant="success"
                     disabled={mergePending}
                     onClick={() => void handleConfirmMerge()}

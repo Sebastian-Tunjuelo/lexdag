@@ -4,8 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import {
   FileText,
   GitBranch,
+  GitPullRequest,
   PanelLeftClose,
   PanelLeftOpen,
+  Plus,
   Scale,
   Shield,
 } from "lucide-react";
@@ -14,10 +16,12 @@ import {
   listBranches,
   type ClauseSnapshot,
 } from "@/lib/api/client";
-import { cn, shortHash } from "@/lib/utils";
+import { useWorkspace } from "@/lib/workspace-context";
+import { canWriteRole, cn, shortHash } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { CreateBranchDialog } from "@/components/CreateBranchDialog";
 
 export type BranchSection = "docs" | "rules" | "history" | "search";
 
@@ -43,7 +47,14 @@ export function EditorialSidebar({
   clauses = [],
 }: EditorialSidebarProps) {
   const navigate = useNavigate();
+  const { session } = useWorkspace();
   const [collapsed, setCollapsed] = useState(false);
+  const [newBranchOpen, setNewBranchOpen] = useState(false);
+
+  const activeRole = (session.memberships ?? []).find(
+    (m) => m.organization_id === orgId,
+  )?.role;
+  const canWrite = canWriteRole(activeRole);
 
   const branchesQuery = useQuery({
     queryKey: ["branches", orgId, repoId],
@@ -59,6 +70,9 @@ export function EditorialSidebar({
   const currentBranchMeta = branches.find((b) => b.name === branch);
   const tree = treeQuery.data;
   const documents = tree?.documents ?? [];
+  const isProtected = Boolean(
+    currentBranchMeta?.is_protected ?? tree?.is_protected ?? branch === "main",
+  );
 
   const handleBranchChange = (nextBranch: string) => {
     if (!nextBranch || nextBranch === branch) return;
@@ -116,6 +130,7 @@ export function EditorialSidebar({
 
   return (
     <aside
+      data-testid="editorial-sidebar"
       aria-label="Árbol documental y tabla de contenidos"
       className="w-full shrink-0 rounded-lg border border-[#C8C0B2] bg-[#F3EFE7] p-4 lg:w-[280px]"
     >
@@ -138,15 +153,29 @@ export function EditorialSidebar({
 
       {/* Selector de rama */}
       <div className="space-y-1.5 border-b border-[#C8C0B2] pb-4">
-        <label
-          htmlFor="branch-selector"
-          className="flex items-center gap-1.5 text-xs font-medium text-[#545863]"
-        >
-          <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-          Rama activa
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="branch-selector"
+            className="flex items-center gap-1.5 text-xs font-medium text-[#545863]"
+          >
+            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+            Rama activa
+          </label>
+          {canWrite ? (
+            <button
+              type="button"
+              data-testid="sidebar-new-branch-button"
+              onClick={() => setNewBranchOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#1E3A5F] hover:bg-[#E8E1D4] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              Nueva rama
+            </button>
+          ) : null}
+        </div>
         <select
           id="branch-selector"
+          data-testid="sidebar-branch-selector"
           value={branch}
           onChange={(e) => handleBranchChange(e.target.value)}
           disabled={branchesQuery.isLoading}
@@ -165,7 +194,7 @@ export function EditorialSidebar({
         </select>
 
         <div className="flex flex-wrap items-center justify-between gap-1 pt-1">
-          {currentBranchMeta?.is_protected || tree?.is_protected ? (
+          {isProtected ? (
             <Badge variant="info">
               <Shield className="h-3 w-3" aria-hidden="true" />
               Protegida
@@ -180,13 +209,49 @@ export function EditorialSidebar({
             )}
           </span>
         </div>
+
+        {canWrite && !isProtected ? (
+          <div className="pt-1.5">
+            <Button asChild variant="outline" size="sm" className="w-full">
+              <Link
+                to="/orgs/$orgId/repos/$repoId/prs"
+                params={{ orgId, repoId }}
+                search={{ newFrom: branch }}
+              >
+                <GitPullRequest className="h-3.5 w-3.5" aria-hidden="true" />
+                Abrir PR desde {branch}
+              </Link>
+            </Button>
+          </div>
+        ) : null}
       </div>
+
+      <CreateBranchDialog
+        open={newBranchOpen}
+        onOpenChange={setNewBranchOpen}
+        orgId={orgId}
+        repoId={repoId}
+        fromBranch={branch}
+      />
 
       {/* Manifiesto de documentos */}
       <nav aria-label="Documentos en la rama" className="mt-4 space-y-1">
-        <p className="mb-1.5 text-xs font-semibold tracking-wider text-[#545863] uppercase">
-          Documentos
-        </p>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold tracking-wider text-[#545863] uppercase">
+            Documentos
+          </p>
+          {canWrite && !isProtected ? (
+            <Link
+              data-testid="sidebar-new-doc-link"
+              to="/orgs/$orgId/repos/$repoId/branches/$branch/docs/new"
+              params={{ orgId, repoId, branch }}
+              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-[#1E3A5F] hover:bg-[#E8E1D4] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              Nuevo documento
+            </Link>
+          ) : null}
+        </div>
 
         {treeQuery.isLoading ? (
           <div className="space-y-2" aria-busy="true">
@@ -198,7 +263,7 @@ export function EditorialSidebar({
             Esta rama aún no contiene documentos.
           </p>
         ) : (
-          <ul className="space-y-1">
+          <ul data-testid="sidebar-doc-list" className="space-y-1">
             {documents.map((doc) => {
               const isActive =
                 activeSection === "docs" && activeDocKey === doc.doc_key;
@@ -236,11 +301,13 @@ export function EditorialSidebar({
           </ul>
         )}
 
-        {tree?.has_rules ? (
+        {tree?.has_rules || (canWrite && !isProtected) ? (
           <div className="pt-2">
             <Link
+              data-testid="sidebar-rules-link"
               to="/orgs/$orgId/repos/$repoId/branches/$branch/rules"
               params={{ orgId, repoId, branch }}
+              search={{}}
               aria-current={activeSection === "rules" ? "page" : undefined}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#1E3A5F]",
@@ -250,7 +317,11 @@ export function EditorialSidebar({
               )}
             >
               <Scale className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Reglas (.lexdag/rules.yaml)</span>
+              <span>
+                {tree?.has_rules
+                  ? "Reglas (.lexdag/rules.yaml)"
+                  : "Configurar reglas (.lexdag/rules.yaml)"}
+              </span>
             </Link>
           </div>
         ) : null}

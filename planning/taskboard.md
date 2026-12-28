@@ -1,6 +1,6 @@
 # `lexdag` — Taskboard
 
-**Corte del 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`), `SPEC-17` y `SPEC-18` (`v1.0` — Observabilidad OTel, despliegue cloud y visor editorial completo *Warm Paper*) completados.** `P-1` cerrado (`D-16`), `P-2` cerrado (`D-17`) y `P-3` cerrado (`D-18`) en `.agents/CONTEXT.md` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en estado `accepted`.** Siguiente paso: redactar y aprobar `SPEC-19` (`v1.0` — Editor CodeMirror 6 y mutaciones editoriales en `web/`).
+**Corte del 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`) y `v1.0` (`SPEC-17..SPEC-20` — Observabilidad OTel, despliegue cloud, visor editorial completo *Warm Paper*, editor CodeMirror 6, resolución visual de conflictos, Grafo Merkle DAG `@xyflow/react`, Cloudflare Pages + Functions, `data-testid` en todo `web/` y suite E2E Playwright real) completados.** `P-1` cerrado (`D-16`), `P-2` cerrado (`D-17`) y `P-3` cerrado (`D-18`) en `.agents/CONTEXT.md` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en estado `accepted`.**
 
 ## Reglas del tablero
 
@@ -15,7 +15,7 @@
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| *(vacío)* | — | — | Ninguna tarea `En curso` (siguiente paso: redactar y aprobar `SPEC-19`) |
+| *(vacío)* | — | — | Todas las tareas de `v0.1`..`v1.0` completadas (`SPEC-01..SPEC-20` implementadas) |
 
 ---
 
@@ -29,7 +29,7 @@ Ninguna tarea bloqueada.
 
 | ID | Tarea | Depende de | Notas |
 | -- | ----- | ---------- | ----- |
-| SPEC-19 | Redacción y aprobación humana de `SPEC-19` (Editor CodeMirror 6 y mutaciones editoriales en `web/`) | `SPEC-18` implementada | Sin redactar |
+| *(vacío)* | — | — | Sin tareas pendientes en el roadmap `v1.0` |
 
 ---
 
@@ -131,3 +131,13 @@ Ninguna tarea bloqueada.
 | ENG-181 | `ReposIndexPage` (filtro archivados), `EditorialSidebar` colapsable + `BranchWorkspaceLayout`, `DocumentViewerPage` (*Warm Paper*, `terms:`, `#preambulo` vía Go cacheado, refs cruzadas/rotas, `?clause=`) y `RulesViewerPage` | 2026-12-27 |
 | ENG-182 | `DocumentBlamePanel` (modo documento y línea temporal estructural por cláusula), `CommitHistoryPage` (verificación Ed25519 solo bajo demanda) y `SearchClausesPage` (consulta local, submit explícito) | 2026-12-27 |
 | ENG-183 | `PRWorkspacePage` preservando HITL `SPEC-12` (`rag_contradictions`), suite `Vitest` `RF-1..RF-7` (`18/18 PASS`), `just web-ci`/`check-spec`/`check-guardrails`/`sqlc vet`/`golangci-lint`/`go test -race ./...` en verde y cierre atómico SDD | 2026-12-27 |
+| SPEC-19 | Aprobación e implementación de `SPEC-19` (Editor CodeMirror 6, mutaciones editoriales y resolución visual de conflictos en `web/`) | 2026-12-27 |
+| ENG-190 | `dag.ThreeWayMergeTreesForResolution` (preservando `ThreeWayMergeTrees`), `pr.Service.ResolveSyncConflicts` (2 padres, `is_pure_sync=false`, CAS, cobertura total, `outbox`, `pr.conflicts_resolved` sin PII), `POST .../prs/{prId}/sync/resolve`, OpenAPI regenerado sin drift y `TestRF1_ResolveSyncConflictsEndpointAndGate2HITL` (`-race`, Postgres 17 `:5434` PASS) | 2026-12-27 |
+| ENG-191 | CodeMirror 6 (`@codemirror/*`, tema *Warm Paper*), `client.ts` ampliado (`parseMarkdown` `fetch` + `AbortSignal`, `formatMarkdown`, `multipart` CSRF sin `Content-Type` manual), `MarkdownSplitEditor` (debounce 400 ms, pausa 429, `Formatear IDs`), `CreateBranchDialog`, `ReposIndexPage`, `EditorialSidebar`, `DocumentViewerPage` (`panel=edit`), `NewDocumentPage` y `RulesViewerPage` (`mode=edit`) | 2026-12-27 |
+| ENG-192 | `TopBar` (`Evidencias`), `router.tsx` (13 rutas), `PRWorkspacePage` (`Nueva propuesta`), `PRDetailView` (`Cerrar propuesta` `AlertDialog`, desacoplado de `<RouterProvider>`), `EvidenceCreateForm`/`EvidencePage`, `PRCitationsTab` interactiva (Compuerta 1) y `PRConflictsPage` (`(Base, ours, theirs)` + CodeMirror 6 + `POST .../sync/resolve`) | 2026-12-27 |
+| ENG-193 | Suite `Vitest` `SPEC-19` (`RF-2..RF-7`), `just web-ci` (`7/7` archivos, `24/24` tests PASS, build OK), `golangci-lint` (0 issues), `go test -race ./...` PASS, integración `dag`/`pr`/`httpapi` PASS, `lexdagd seed` + smoke vivo `/healthz` y `/openapi.json` en `:18089` OK y cierre atómico SDD *(nota: `govulncheck` sin red DNS hacia `vuln.go.dev`)* | 2026-12-27 |
+| SPEC-20 | Aprobación e implementación de `SPEC-20` (Grafo Merkle DAG `@xyflow/react`, Cloudflare Pages + Functions, `data-testid` en todo `web/` y suite E2E Playwright) | 2026-12-27 |
+| ENG-200 | `buildDagLayout` determinístico (`web/src/lib/dag-layout.ts`), `CommitDagNode`, `DagGraphPage` (`/orgs/$orgId/repos/$repoId/graph`), enlaces en `TopBar` y `CommitHistoryPage`, verificación Ed25519 bajo demanda sin polling e instrumentación `data-testid` kebab-case en todas las pantallas/componentes de `web/` (+ requisito documentado en `AGENTS.md`, `CONTEXT.md` y `SPEC-20`) | 2026-12-27 |
+| ENG-201 | Proxy *first-party* `web/functions/_lib/proxy.ts` (`api/[[path]].ts`, `healthz.ts`, *fail-closed* `503`, allowlist sin `/mcp`, anti-spoofing, múltiples `Set-Cookie` sin `Domain`), `_routes.json`, `_headers`, `wrangler.toml`, `.dev.vars.example`, `.gitignore`, `tsconfig.json`, `vitest.config.ts` y `docs/DESPLIEGUE.md` completo | 2026-12-27 |
+| ENG-202 | Subcomando `check-e2e-quality` en `cmd/guardrails` (7 reglas anti-flakiness + tests `RF-5`), actualización de `lexdag-guardrails/SKILL.md` y suite `Vitest` `SPEC-20` (`8/8` archivos, `31/31` tests PASS) | 2026-12-27 |
+| ENG-203 | `web/playwright.config.ts`, suite E2E real `web/e2e/lexdag-v1.spec.ts` (4/4 escenarios PASS en Chromium contra `lexdagd` + PostgreSQL 17 + MinIO + `seed`), `justfile`, job CI `e2e` en `.github/workflows/ci.yml`, `README.md` y cierre atómico `v1.0` | 2026-12-27 |

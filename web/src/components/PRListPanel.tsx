@@ -51,6 +51,7 @@ export function PRListPanel({
 }: PRListPanelProps) {
   return (
     <aside
+      data-testid="pr-list-panel"
       aria-label="Listado de propuestas de cambio"
       className="flex flex-col gap-3 rounded-lg border border-[#C8C0B2] bg-[#F3EFE7]/65 p-3"
     >

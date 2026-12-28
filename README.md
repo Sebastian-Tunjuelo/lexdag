@@ -6,7 +6,7 @@ Sistema open-source en Go de **control de versiones verificable para documentos 
 
 ## Estado actual
 
-Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — hitos **`v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`) y `SPEC-17` (`v1.0` — Observabilidad OTel y despliegue cloud) completados**; **`ADR-0001..ADR-0006` en estado `accepted`**. Siguiente paso: `SPEC-18` (`v1.0` — frontend editorial *Warm Paper*).
+Proyecto desarrollado bajo metodología **Spec-Driven Development (SDD)** — **hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`) y `v1.0` (`SPEC-17..SPEC-20`) completados**; **`ADR-0001..ADR-0006` en estado `accepted`**. Sin pendientes abiertos.
 
 - Arquitectura técnica: [`docs/ARQUITECTURA.md`](./docs/ARQUITECTURA.md)
 - Roadmap por hitos (`v0.1`..`v1.0`): [`planning/pbp-development.md`](./planning/pbp-development.md)
@@ -88,22 +88,30 @@ just test        # Ejecutar pruebas con -race
 just vuln        # Ejecutar govulncheck vía tools.mod aislado
 just ci             # Ejecutar todas las compuertas locales Go
 just eval-rag       # Ejecutar evaluación comparativa RAG (full_context vs fts/vector/rrf)
+just check-e2e-quality # Validar reglas anti-flakiness de la suite Playwright (web/e2e/)
 just web-install    # Instalar dependencias de web/ con npm ci
 just web-gen-api    # Regenerar OpenAPI 3.1 offline (lexdagd openapi) y schema.d.ts
-just web-dev        # Levantar UI web de gobernanza HITL en http://localhost:5173
-just web-ci         # Verificar no-drift OpenAPI, typecheck, Vitest y build de web/
+just web-dev        # Levantar UI web editorial y HITL en http://localhost:5173
+just web-ci         # Verificar no-drift OpenAPI, check-e2e-quality, typecheck, Vitest y build
+just web-e2e        # Ejecutar suite E2E Playwright en Chromium contra stack real
 just obs-up         # Levantar grafana/otel-lgtm local (http://localhost:3000)
 just obs-down       # Detener grafana/otel-lgtm local
 just docker-build   # Construir imagen multi-stage nonroot de lexdagd
 ```
 
-## Interfaz web mínima de gobernanza HITL (`web/`, `v0.2`)
+## Workspace editorial *Warm Paper*, Grafo DAG y E2E (`web/`, `v1.0`)
 
-Aplicación React 19 + Vite + TypeScript estricto + Tailwind CSS v4 + `shadcn/ui` en estética *Warm Paper* (fuentes `Newsreader`, `DM Sans` y `JetBrains Mono` autoalojadas para operar offline). Consume `lexdagd` mediante proxy local (`/api` y `/healthz`), cookies *first-party* `HttpOnly` y cabecera `X-LexDAG-CSRF: 1`, sin almacenamiento de sesiones en `localStorage` ni segundo parser Markdown en JavaScript.
+Aplicación React 19 + Vite + TypeScript estricto + Tailwind CSS v4 + `shadcn/ui` + TanStack Router/Query + CodeMirror 6 + `@xyflow/react` en estética *Warm Paper* (fuentes `Newsreader`, `DM Sans` y `JetBrains Mono` autoalojadas). Consume `lexdagd` mediante proxy local en desarrollo o **Cloudflare Pages Functions** (`/api/*` y `/healthz`) en producción, manteniendo cookies *first-party* `HttpOnly` y cabecera `X-LexDAG-CSRF: 1`, sin almacenamiento de sesiones en `localStorage` ni segundo parser Markdown en JavaScript.
+
+- **Grafo interactivo Merkle DAG (`/orgs/:orgId/repos/:repoId/graph`):** layout puro y determinístico (`main` en carril `0`, ramas divergentes en carriles `>= 1`), aristas diferenciadas para primer/segundo padre, índice accesible por teclado y verificación Ed25519 exclusivamente bajo demanda (`D-17`).
+- **Cloudflare Pages + Pages Functions:** proxy *fail-closed* (`web/functions/_lib/proxy.ts`), allowlist estricta (`/api/v1/*` y `/healthz`, sin exponer `/mcp`), `_routes.json`, `_headers` y `wrangler.toml` documentados en [`docs/DESPLIEGUE.md`](./docs/DESPLIEGUE.md).
+- **Testing y `data-testid`:** todas las pantallas y controles interactivos clave exponen atributos `data-testid` estables en kebab-case (complementando locators accesibles por rol/etiqueta). La suite real `web/e2e/lexdag-v1.spec.ts` (4 escenarios secuenciales en Chromium contra `lexdagd` + PostgreSQL 17 + MinIO + `just seed`) se audita automáticamente con `just check-e2e-quality`.
 
 ```bash
 go run ./cmd/lexdagd openapi --out web/src/lib/api/openapi.json
 just web-dev
+just web-ci
+just web-e2e
 ```
 
 ## Servidor MCP dual (`stdio` + `/mcp` Stateless, `v0.3`)

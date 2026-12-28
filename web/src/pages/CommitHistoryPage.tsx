@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   GitCommitHorizontal,
   GitMerge,
+  Network,
   ShieldAlert,
   ShieldCheck,
   XCircle,
@@ -116,15 +117,31 @@ export function CommitHistoryPage({
       branch={branch}
       activeSection="history"
     >
-      <div className="mb-4">
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1E2028]">
-          Historial de confirmaciones
-        </h1>
-        <p className="mt-1 text-sm text-[#545863]">
-          Inspecciona el Merkle DAG de la rama{" "}
-          <code className="font-mono text-xs text-[#1E2028]">{branch}</code> y
-          verifica firmas Ed25519 bajo demanda (anti-backdating D-17).
-        </p>
+      <div data-testid="commit-history-page" className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1E2028]">
+            Historial de confirmaciones
+          </h1>
+          <p className="mt-1 text-sm text-[#545863]">
+            Inspecciona el Merkle DAG de la rama{" "}
+            <code className="font-mono text-xs text-[#1E2028]">{branch}</code> y
+            verifica firmas Ed25519 bajo demanda (anti-backdating D-17).
+          </p>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link
+            data-testid="open-dag-graph-link"
+            to="/orgs/$orgId/repos/$repoId/graph"
+            params={{ orgId, repoId }}
+            search={{
+              branch,
+              commit: activeCommitHash ?? undefined,
+            }}
+          >
+            <Network className="h-4 w-4" aria-hidden="true" />
+            Ver en Grafo DAG
+          </Link>
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[380px_minmax(0,1fr)]">
@@ -152,7 +169,7 @@ export function CommitHistoryPage({
               </AlertDescription>
             </Alert>
           ) : (
-            <ul className="space-y-2">
+            <ul data-testid="commit-history-list" className="space-y-2">
               {commits.map((commit) => {
                 const parents = commit.parent_hashes ?? [];
                 const isGenesis = parents.length === 0;
@@ -237,7 +254,7 @@ export function CommitHistoryPage({
               </AlertDescription>
             </Alert>
           ) : !detail ? null : (
-            <Card>
+            <Card data-testid="commit-detail-card">
               <CardHeader className="border-b border-[#EFEAE0]">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -264,6 +281,7 @@ export function CommitHistoryPage({
                       label="Copiar commit_hash completo"
                     />
                     <Button
+                      data-testid="verify-commit-button"
                       onClick={() => void handleVerifyCommit()}
                       disabled={verifying}
                     >

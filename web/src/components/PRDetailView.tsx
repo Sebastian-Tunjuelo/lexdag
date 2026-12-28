@@ -3,8 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   GitBranch,
+  GitMerge,
   RefreshCw,
   Terminal,
+  XCircle,
 } from "lucide-react";
 import {
   createPRReview,
@@ -13,6 +15,7 @@ import {
   mergePR,
   retryPRChecks,
   syncPR,
+  updatePR,
   type MergePRResponse,
   type PRDetail,
   type ReviewDecision,
@@ -25,6 +28,14 @@ import {
 } from "@/lib/api/errors";
 import { canWriteRole, formatDateTime, prStatusLabel, shortHash } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,6 +52,8 @@ interface PRDetailViewProps {
   repoId: string;
   prId: string;
   activeRole?: string;
+  resolvedNotice?: boolean;
+  onOpenConflicts?: () => void;
   onResetPRSelection: () => void;
 }
 
@@ -66,6 +79,8 @@ export function PRDetailView({
   repoId,
   prId,
   activeRole,
+  resolvedNotice = false,
+  onOpenConflicts,
   onResetPRSelection,
 }: PRDetailViewProps) {
   const queryClient = useQueryClient();
@@ -75,6 +90,9 @@ export function PRDetailView({
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncConflicts, setSyncConflicts] = useState<TreeConflictDetail[]>([]);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
 
   const [retryPending, setRetryPending] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
@@ -281,10 +299,29 @@ export function PRDetailView({
   const pr = prQuery.data;
   if (!pr) return null;
 
+  const handleConfirmClose = async () => {
+    setCloseError(null);
+    setClosing(true);
+    try {
+      await updatePR(orgId, repoId, prId, { status: "closed" });
+      setCloseOpen(false);
+      await invalidatePR();
+    } catch (err) {
+      if (isApiProblemError(err)) {
+        setCloseError(err.detail);
+      } else {
+        setCloseError("No fue posible cerrar la propuesta de cambio.");
+      }
+    } finally {
+      setClosing(false);
+    }
+  };
+
   const canSync = pr.status === "open" && canWriteRole(activeRole);
 
   return (
     <section
+      data-testid="pr-detail-view"
       aria-label={`Propuesta de cambio #${pr.pr_number}`}
       className="space-y-4"
     >
@@ -295,7 +332,7 @@ export function PRDetailView({
               <span className="font-mono text-sm text-[#545863]">
                 #{pr.pr_number}
               </span>
-              <Badge variant={statusBadgeVariant(pr.status)}>
+              <Badge data-testid="pr-status-badge" variant={statusBadgeVariant(pr.status)}>
                 {prStatusLabel(pr.status)}
               </Badge>
               <span className="inline-flex items-center gap-1 rounded bg-[#F3EFE7] px-2 py-0.5 font-mono text-xs text-[#1E2028]">
@@ -327,15 +364,28 @@ export function PRDetailView({
               Actualizar
             </Button>
             {canSync ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => void handleSync()}
-                disabled={syncPending}
-              >
-                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-                {syncPending ? "Sincronizando…" : "Sincronizar con main"}
-              </Button>
+              <>
+                <Button
+                  data-testid="pr-sync-button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void handleSync()}
+                  disabled={syncPending}
+                >
+                  <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                  {syncPending ? "Sincronizando…" : "Sincronizar con main"}
+                </Button>
+                <Button
+                  data-testid="pr-close-button"
+                  variant="outline"
+                  size="sm"
+                  className="text-[#9B2C2C] hover:text-[#7D1F1F]"
+                  onClick={() => setCloseOpen(true)}
+                >
+                  <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  Cerrar propuesta
+                </Button>
+              </>
             ) : null}
           </div>
         </div>
@@ -354,6 +404,18 @@ export function PRDetailView({
           <span>Actualizada: {formatDateTime(pr.updated_at)}</span>
         </div>
       </header>
+
+      {resolvedNotice ? (
+        <Alert variant="success" aria-live="polite">
+          <AlertTitle>Conflictos resueltos en el Merkle DAG</AlertTitle>
+          <AlertDescription>
+            Se registró un commit de 2 padres con{" "}
+            <code className="font-mono">is_pure_sync: false</code>. La Compuerta
+            3 quedó desbloqueada y el nuevo head exige aprobación de un
+            aprobador elegible (D-10).
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       {syncNotice ? (
         <Alert variant="info" aria-live="polite">
@@ -417,14 +479,22 @@ export function PRDetailView({
                         </div>
                       ))}
                     </div>
-                    <p className="flex items-center gap-1.5 text-xs">
-                      <Terminal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>
-                        Resuelve en CLI con{" "}
-                        <code className="font-mono">lexdag pr sync</code> y{" "}
-                        <code className="font-mono">lexdag commit --sign</code>.
-                      </span>
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 text-xs">
+                        <Terminal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          También puedes resolver en CLI con{" "}
+                          <code className="font-mono">lexdag pr sync</code> y{" "}
+                          <code className="font-mono">lexdag commit --sign</code>.
+                        </span>
+                      </p>
+                      {canSync && onOpenConflicts ? (
+                        <Button data-testid="pr-open-conflicts-button" type="button" size="sm" variant="outline" onClick={onOpenConflicts}>
+                          <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
+                          Resolver conflictos visualmente
+                        </Button>
+                      ) : null}
+                    </div>
                   </>
                 ) : null}
               </AlertDescription>
@@ -437,14 +507,14 @@ export function PRDetailView({
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
-          <TabsTrigger value="diff">Cambios</TabsTrigger>
-          <TabsTrigger value="citations">
+          <TabsTrigger data-testid="pr-tab-diff" value="diff">Cambios</TabsTrigger>
+          <TabsTrigger data-testid="pr-tab-citations" value="citations">
             Citas y evidencias ({(pr.citations ?? []).length})
           </TabsTrigger>
-          <TabsTrigger value="checks">
+          <TabsTrigger data-testid="pr-tab-checks" value="checks">
             Verificaciones ({(pr.checks ?? []).length})
           </TabsTrigger>
-          <TabsTrigger value="hitl">Revisión y fusión (HITL)</TabsTrigger>
+          <TabsTrigger data-testid="pr-tab-governance" value="hitl">Revisión y fusión (HITL)</TabsTrigger>
         </TabsList>
 
         <TabsContent value="diff">
@@ -452,8 +522,10 @@ export function PRDetailView({
             orgId={orgId}
             repoId={repoId}
             pr={pr}
+            activeRole={activeRole}
             diff={diffQuery.data}
             loading={diffQuery.isLoading}
+            onOpenConflicts={onOpenConflicts}
             errorMessage={
               diffQuery.isError
                 ? isApiProblemError(diffQuery.error)
@@ -465,7 +537,12 @@ export function PRDetailView({
         </TabsContent>
 
         <TabsContent value="citations">
-          <PRCitationsTab orgId={orgId} repoId={repoId} pr={pr} />
+          <PRCitationsTab
+            orgId={orgId}
+            repoId={repoId}
+            pr={pr}
+            activeRole={activeRole}
+          />
         </TabsContent>
 
         <TabsContent value="checks">
@@ -498,6 +575,42 @@ export function PRDetailView({
           />
         </TabsContent>
       </Tabs>
+
+      <AlertDialog open={closeOpen} onOpenChange={setCloseOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cerrar propuesta #{pr.pr_number}</AlertDialogTitle>
+            <AlertDialogDescription>
+              La propuesta cambiará a estado <strong>Cerrada</strong> sin
+              fusionar cambios en <code className="font-mono">{pr.target_branch}</code>.
+              La rama origen se conserva intacta.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {closeError ? (
+            <Alert variant="danger" role="alert">
+              <AlertDescription>{closeError}</AlertDescription>
+            </Alert>
+          ) : null}
+          <AlertDialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCloseOpen(false)}
+              disabled={closing}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={closing}
+              onClick={() => void handleConfirmClose()}
+            >
+              {closing ? "Cerrando…" : "Confirmar cierre"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

@@ -85,6 +85,25 @@ type mergePRInput struct {
 	}
 }
 
+type resolveSyncDocInput struct {
+	Markdown string `json:"markdown" minLength:"1" doc:"Contenido Markdown completo del documento resuelto."`
+}
+
+type resolveSyncInput struct {
+	OrgID  string `path:"orgId" doc:"UUID de la organización."`
+	RepoID string `path:"repoId" doc:"UUID del repositorio."`
+	PRID   string `path:"prId" doc:"UUID de la propuesta de cambio."`
+	Body   struct {
+		ExpectedSourceHead string                `json:"expected_source_head" minLength:"64" maxLength:"64" doc:"Head vigente de la rama origen (CAS)."`
+		ExpectedTargetHead string                `json:"expected_target_head" minLength:"64" maxLength:"64" doc:"Head vigente de main (CAS)."`
+		Message            string                `json:"message" minLength:"1" maxLength:"500" doc:"Mensaje de confirmación de la resolución (sin PII)."`
+		Documents          []resolveSyncDocInput `json:"documents,omitempty" maxItems:"50" doc:"Documentos Markdown completos que resuelven conflictos."`
+		DeletedDocKeys     []string              `json:"deleted_doc_keys,omitempty" doc:"Claves doc_key eliminadas explícitamente para resolver conflictos."`
+		RulesYAML          *string               `json:"rules_yaml,omitempty" doc:"Contenido YAML completo de .lexdag/rules.yaml resuelto."`
+		DeleteRules        bool                  `json:"delete_rules,omitempty" doc:"Indica eliminación explícita de .lexdag/rules.yaml."`
+	}
+}
+
 type prDetailOutput struct{ Body pr.PRDetail }
 type prSummaryOutput struct{ Body pr.PRSummary }
 type prDiffOutput struct{ Body pr.PRDiffReport }
@@ -350,6 +369,50 @@ func (s *Server) registerPRRoutes() {
 			return nil, err
 		}
 		res, err := s.prSvc.Sync(ctx, orgCtx, repoID, prID)
+		if err != nil {
+			return nil, MapError(err)
+		}
+		return &prSyncOutput{Body: res}, nil
+	})
+
+	huma.Register(s.API, huma.Operation{
+		OperationID:  "org-prs-sync-resolve",
+		Method:       http.MethodPost,
+		Path:         basePath + "/{prId}/sync/resolve",
+		Summary:      "Resolver conflictos 3-way de un PR con commit de 2 padres (is_pure_sync=false)",
+		Tags:         []string{"Propuestas de Cambio"},
+		MaxBodyBytes: s.cfg.MaxBodyBytes,
+		Security:     sec,
+		Middlewares: huma.Middlewares{
+			HumaRequireAuth(s.authSvc, s.principalLimiter),
+			HumaRequireOrgScope(s.authSvc, governance.ScopeRepoWrite),
+		},
+	}, func(ctx context.Context, in *resolveSyncInput) (*prSyncOutput, error) {
+		orgCtx, ok := OrgContextFromContext(ctx)
+		if !ok {
+			return nil, MapError(auth.ErrUnauthorized)
+		}
+		repoID, err := parseRepoUUID(in.RepoID)
+		if err != nil {
+			return nil, err
+		}
+		prID, err := parsePRUUID(in.PRID)
+		if err != nil {
+			return nil, err
+		}
+		docs := make([]pr.ResolveSyncDocumentInput, 0, len(in.Body.Documents))
+		for _, d := range in.Body.Documents {
+			docs = append(docs, pr.ResolveSyncDocumentInput{Markdown: d.Markdown})
+		}
+		res, err := s.prSvc.ResolveSyncConflicts(ctx, orgCtx, repoID, prID, pr.ResolveSyncInput{
+			ExpectedSourceHead: in.Body.ExpectedSourceHead,
+			ExpectedTargetHead: in.Body.ExpectedTargetHead,
+			Message:            in.Body.Message,
+			Documents:          docs,
+			DeletedDocKeys:     in.Body.DeletedDocKeys,
+			RulesYAML:          in.Body.RulesYAML,
+			DeleteRules:        in.Body.DeleteRules,
+		})
 		if err != nil {
 			return nil, MapError(err)
 		}

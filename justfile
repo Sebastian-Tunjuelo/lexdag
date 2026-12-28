@@ -23,6 +23,10 @@ check-spec:
 check-guardrails:
     go run ./cmd/guardrails check-guardrails
 
+# Valida reglas de calidad y anti-flakiness de la suite Playwright en web/e2e/
+check-e2e-quality:
+    go run ./cmd/guardrails check-e2e-quality
+
 # Ejecuta linters y compuertas estáticas (golangci-lint v2 + depguard)
 lint:
     golangci-lint run
@@ -143,8 +147,12 @@ web-test:
 web-build:
     npm --prefix web run build
 
+# Ejecuta la suite E2E Playwright real en Chromium (requiere lexdagd + Vite activos)
+web-e2e:
+    npm --prefix web run test:e2e
+
 # Ejecuta todas las compuertas CI del frontend web/
-web-ci: web-check-api-drift
+web-ci: web-check-api-drift check-e2e-quality
     npm --prefix web run typecheck
     npm --prefix web test
     npm --prefix web run build

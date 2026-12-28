@@ -123,10 +123,43 @@ func normalizeOrMarshalRules(rs *RuleSet, rawYAML string) (string, error) {
 
 // ThreeWayMergeTrees fusiona determinísticamente tres instantáneas de repositorio completas
 // (documentos por doc_key y archivo opcional .lexdag/rules.yaml) sin mutar las entradas.
+// Si existen conflictos, devuelve Documents == nil.
 func ThreeWayMergeTrees(
 	baseDocs, oursDocs, theirsDocs map[string]*clause.Document,
 	baseRules, oursRules, theirsRules *RuleSet,
 	baseRulesYAML, oursRulesYAML, theirsRulesYAML string,
+) (TreeMergeResult, error) {
+	return threeWayMergeTrees(
+		baseDocs, oursDocs, theirsDocs,
+		baseRules, oursRules, theirsRules,
+		baseRulesYAML, oursRulesYAML, theirsRulesYAML,
+		false,
+	)
+}
+
+// ThreeWayMergeTreesForResolution ejecuta el mismo análisis 3-way determinístico que
+// ThreeWayMergeTrees pero conserva en Documents/RawMarkdown/Rules/RulesYAML/HasRules
+// todos los documentos y reglas NO conflictivos ya fusionados, junto con Conflicts[]
+// ordenados, para permitir que el servicio de resolución aplique encima únicamente
+// las resoluciones explícitas del usuario.
+func ThreeWayMergeTreesForResolution(
+	baseDocs, oursDocs, theirsDocs map[string]*clause.Document,
+	baseRules, oursRules, theirsRules *RuleSet,
+	baseRulesYAML, oursRulesYAML, theirsRulesYAML string,
+) (TreeMergeResult, error) {
+	return threeWayMergeTrees(
+		baseDocs, oursDocs, theirsDocs,
+		baseRules, oursRules, theirsRules,
+		baseRulesYAML, oursRulesYAML, theirsRulesYAML,
+		true,
+	)
+}
+
+func threeWayMergeTrees(
+	baseDocs, oursDocs, theirsDocs map[string]*clause.Document,
+	baseRules, oursRules, theirsRules *RuleSet,
+	baseRulesYAML, oursRulesYAML, theirsRulesYAML string,
+	preserveNonConflicting bool,
 ) (TreeMergeResult, error) {
 	keySet := make(map[string]struct{}, len(baseDocs)+len(oursDocs)+len(theirsDocs))
 	for k := range baseDocs {
@@ -410,8 +443,18 @@ func ThreeWayMergeTrees(
 
 	if len(conflicts) > 0 {
 		sortTreeConflicts(conflicts)
+		if !preserveNonConflicting {
+			return TreeMergeResult{
+				Conflicts: conflicts,
+			}, nil
+		}
 		return TreeMergeResult{
-			Conflicts: conflicts,
+			Documents:   mergedDocs,
+			RawMarkdown: mergedRaw,
+			Rules:       mergedRules,
+			RulesYAML:   mergedRulesYAML,
+			HasRules:    hasMergedRules,
+			Conflicts:   conflicts,
 		}, nil
 	}
 

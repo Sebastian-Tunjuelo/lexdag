@@ -1,0 +1,4 @@
+# Copia este archivo a web/.dev.vars para pruebas locales con Wrangler Pages.
+# NUNCA commitees web/.dev.vars con secretos reales.
+LEXDAG_API_ORIGIN=http://127.0.0.1:8080
+LEXDAG_PROXY_SHARED_SECRET=reemplaza-con-secreto-compartido-largo-local

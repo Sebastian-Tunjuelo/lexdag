@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, FileDiff, FileMinus2, FilePlus2, Scale } from "lucide-react";
+import { AlertTriangle, FileDiff, FileMinus2, FilePlus2, GitMerge, Scale } from "lucide-react";
 import {
   getBranchDocument,
   parseMarkdown,
@@ -11,8 +11,10 @@ import {
   type PRDiffReport,
 } from "@/lib/api/client";
 import { conflictKindLabel } from "@/lib/api/errors";
+import { canWriteRole } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -20,9 +22,11 @@ interface PRDiffTabProps {
   orgId: string;
   repoId: string;
   pr: PRDetail;
+  activeRole?: string;
   diff: PRDiffReport | undefined;
   loading: boolean;
   errorMessage: string | null;
+  onOpenConflicts?: () => void;
 }
 
 function clauseTags(ch: ClauseChangeDetail): { label: string; variant: "success" | "danger" | "warning" | "info" | "neutral" }[] {
@@ -359,9 +363,11 @@ export function PRDiffTab({
   orgId,
   repoId,
   pr,
+  activeRole,
   diff,
   loading,
   errorMessage,
+  onOpenConflicts,
 }: PRDiffTabProps) {
   if (loading) {
     return (
@@ -401,7 +407,7 @@ export function PRDiffTab({
     conflicts.length === 0;
 
   return (
-    <div className="space-y-4">
+    <div data-testid="pr-diff-tab" className="space-y-4">
       {pr.status !== "open" || pr.source_branch_missing ? (
         <Alert variant="info">
           <AlertTitle>Vista estructural histórica</AlertTitle>
@@ -422,16 +428,25 @@ export function PRDiffTab({
                 <AlertTitle>
                   Conflictos de fusión 3-way detectados ({conflicts.length})
                 </AlertTitle>
-                <AlertDescription>
-                  Resuelve estos conflictos desde la CLI con{" "}
-                  <code className="rounded bg-white/70 px-1 py-0.5 font-mono text-xs">
-                    lexdag pr sync
-                  </code>{" "}
-                  y{" "}
-                  <code className="rounded bg-white/70 px-1 py-0.5 font-mono text-xs">
-                    lexdag commit --sign
-                  </code>
-                  .
+                <AlertDescription className="space-y-2">
+                  <p>
+                    Resuelve estos conflictos visualmente en la web o desde la
+                    CLI con{" "}
+                    <code className="rounded bg-white/70 px-1 py-0.5 font-mono text-xs">
+                      lexdag pr sync
+                    </code>{" "}
+                    y{" "}
+                    <code className="rounded bg-white/70 px-1 py-0.5 font-mono text-xs">
+                      lexdag commit --sign
+                    </code>
+                    .
+                  </p>
+                  {pr.status === "open" && canWriteRole(activeRole) && onOpenConflicts ? (
+                    <Button type="button" size="sm" variant="outline" onClick={onOpenConflicts}>
+                      <GitMerge className="h-3.5 w-3.5" aria-hidden="true" />
+                      Resolver conflictos visualmente
+                    </Button>
+                  ) : null}
                 </AlertDescription>
               </div>
               <div className="space-y-2">

@@ -1,8 +1,6 @@
-# Guía de despliegue y observabilidad (`lexdagd`)
+# Guía de despliegue y observabilidad (`lexdagd` y `web/`)
 
-Esta guía documenta el despliegue reproducible y endurecido de `lexdagd` sobre el stack *free-tier* definido en [`.agents/CONTEXT.md`](../.agents/CONTEXT.md) §4 y [`docs/ARQUITECTURA.md`](./ARQUITECTURA.md) §6: **Render Free (512 MB)** + **Neon Free (PostgreSQL 17 + `pgvector`)** + **Cloudflare R2** + **OpenTelemetry / Grafana** (`otel-lgtm` local o Grafana Cloud).
-
-> **Nota de alcance:** el despliegue del frontend `web/` en Cloudflare Pages y del proxy *first-party* `/api/*` se cubre en `SPEC-20`. Aquí se documenta el contrato que espera `lexdagd` para validar las cabeceras de proxy.
+Esta guía documenta el despliegue reproducible y endurecido de `lexdag` sobre el stack *free-tier* definido en [`.agents/CONTEXT.md`](../.agents/CONTEXT.md) §4 y [`docs/ARQUITECTURA.md`](./ARQUITECTURA.md) §6: **Cloudflare Pages (+ Pages Functions `/api/*`)** + **Render Free (512 MB)** + **Neon Free (PostgreSQL 17 + `pgvector`)** + **Cloudflare R2** + **OpenTelemetry / Grafana** (`otel-lgtm` local o Grafana Cloud).
 
 ---
 
@@ -106,11 +104,53 @@ Debes definir en el panel de Render todas las variables con `sync: false`:
 
 ---
 
-## 5. Observabilidad OpenTelemetry
+## 5. Frontend: Cloudflare Pages y Pages Functions (`/api/*` y `/healthz`)
+
+La interfaz editorial `web/` se despliega en **Cloudflare Pages** junto con las Pages Functions en `web/functions/api/[[path]].ts` y `web/functions/healthz.ts`, que actúan como proxy *first-party* hacia `lexdagd` en Render Free.
+
+### 5.1 Por qué Pages Functions (cookies *first-party*)
+
+- Las cookies de sesión opaca (`lexdag_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, [`ADR-0003`](./adr/0003-auth-hitl-y-modelo-de-tokens.md)) permanecen estrictamente bajo el dominio de Cloudflare Pages.
+- El núcleo puro [`web/functions/_lib/proxy.ts`](../web/functions/_lib/proxy.ts) preserva `Origin`, `X-LexDAG-CSRF`, `Cookie`, `multipart/form-data`, descargas `Content-Disposition: attachment` y **múltiples `Set-Cookie`** (eliminando defensivamente cualquier atributo `Domain=` para garantizar cookies *host-only*).
+- La allowlist estricta solo permite `/api/v1/*` y `/healthz`; `/mcp`, `/openapi.json` y `/docs` se bloquean con `404` (`RESOURCE_NOT_FOUND`). Los agentes MCP consumen directamente el origen de Render con `Authorization: Bearer <PAT kind=agent>` (`D-18`).
+
+### 5.2 Configuración del proyecto en Cloudflare Pages
+
+1. Conecta el repositorio en **Cloudflare Dashboard → Workers & Pages → Create → Pages** con:
+   - **Root directory:** `web`
+   - **Build command:** `npm ci && npm run build`
+   - **Build output directory:** `dist`
+2. El repositorio ya incluye:
+   - [`web/wrangler.toml`](../web/wrangler.toml) (`pages_build_output_dir = "dist"`, sin secretos).
+   - [`web/public/_routes.json`](../web/public/_routes.json) (`include: ["/api/*", "/healthz"]` para servir activos estáticos y fallback SPA directo desde CDN sin invocar Functions).
+   - [`web/public/_headers`](../web/public/_headers) (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` y caché inmutable para `/assets/*`).
+   - No crear `404.html` en raíz para preservar el fallback nativo SPA de Cloudflare Pages hacia `index.html`.
+3. Define las **variables/secretos de Pages** en *Settings → Environment variables* (Production y Preview):
+   - `LEXDAG_API_ORIGIN`: URL HTTPS exacta del servicio Render (ej. `https://lexdag-api.onrender.com`, sin path final ni query).
+   - `LEXDAG_PROXY_SHARED_SECRET`: **exactamente el mismo secreto largo** configurado en `LEXDAG_PROXY_SHARED_SECRET` en Render Free.
+4. En **Render Free**, alinea:
+   - `LEXDAG_ALLOWED_ORIGINS`: origen exacto de Cloudflare Pages (ej. `https://lexdag.tu-dominio.com` o `https://<proyecto>.pages.dev`).
+   - `LEXDAG_COOKIE_SECURE=true`.
+   - `LEXDAG_PROXY_SHARED_SECRET`: el mismo valor que en Cloudflare Pages.
+
+### 5.3 Prueba local con Wrangler Pages
+
+```bash
+cp web/.dev.vars.example web/.dev.vars
+# Ajusta LEXDAG_API_ORIGIN y LEXDAG_PROXY_SHARED_SECRET en web/.dev.vars (gitignored)
+npm --prefix web run build
+npx wrangler pages dev web/dist
+```
+
+Si falta `LEXDAG_API_ORIGIN` o `LEXDAG_PROXY_SHARED_SECRET` (o el origen no es `https://` / localhost), la Pages Function responde **`503 Service Unavailable`** (`SERVICE_UNAVAILABLE`, RFC 9457) en modo *fail-closed* sin emitir peticiones salientes.
+
+---
+
+## 6. Observabilidad OpenTelemetry
 
 Cuando `OTEL_EXPORTER_OTLP_ENDPOINT` está vacía (o `OTEL_SDK_DISABLED=true`), `lexdagd` arranca en **modo no-op** (sin tráfico de red ni goroutines de exportación periódica) y mantiene `slog` JSON en `stderr` con redacción anti-PII/secretos.
 
-### 5.1 Entorno local con `grafana/otel-lgtm`
+### 6.1 Entorno local con `grafana/otel-lgtm`
 
 ```bash
 just obs-up
@@ -121,7 +161,7 @@ export OTEL_SERVICE_NAME=lexdagd
 
 Grafana queda disponible en `http://localhost:3000`. Para detener el stack de observabilidad local: `just obs-down`.
 
-### 5.2 Grafana Cloud (OTLP/HTTP)
+### 6.2 Grafana Cloud (OTLP/HTTP)
 
 1. Crea un token en Grafana Cloud con scopes `MetricsPublisher`, `LogsPublisher` y `TracesPublisher`.
 2. Configura en Render:
@@ -130,7 +170,7 @@ Grafana queda disponible en `http://localhost:3000`. Para detener el stack de ob
    - `OTEL_EXPORTER_OTLP_HEADERS="Authorization=Basic <base64(instance_id:api_key)>"`
    - `OTEL_RESOURCE_ATTRIBUTES="deployment.environment.name=production"`
 
-### 5.3 Consultas rápidas en Grafana Explore
+### 6.3 Consultas rápidas en Grafana Explore
 
 - **TraceQL (Tempo):**
   ```traceql
@@ -155,12 +195,16 @@ Grafana queda disponible en `http://localhost:3000`. Para detener el stack de ob
 
 ---
 
-## 6. Checklist manual de verificación en producción
+## 7. Checklist manual de verificación en producción
 
 - [ ] Roles `lexdag_migrator`, `lexdag_app`, `lexdag_worker` creados con `NOSUPERUSER NOBYPASSRLS`.
 - [ ] Migraciones aplicadas con `just migrate-up` sobre URL directa (sin `-pooler.`).
 - [ ] Bucket Cloudflare R2 creado en privado y token acotado configurado (`region=auto`, `auto_create_bucket=false`).
-- [ ] `render.yaml` desplegado con todos los secretos `sync: false` definidos.
+- [ ] `render.yaml` desplegado con todos los secretos `sync: false` definidos (`LEXDAG_ALLOWED_ORIGINS` apuntando al origen de Cloudflare Pages).
 - [ ] `GET https://<api>/healthz` responde `200 {"status":"ok"}`.
 - [ ] `GET https://<api>/docs` responde `404` (`LEXDAG_ENABLE_DOCS=false`).
+- [ ] Cloudflare Pages desplegado con `LEXDAG_API_ORIGIN` y `LEXDAG_PROXY_SHARED_SECRET` idéntico al de Render.
+- [ ] `GET https://<web>/healthz` responde `200 {"status":"ok"}` vía Pages Function y `GET https://<web>/mcp` responde `404` (`RESOURCE_NOT_FOUND`).
+- [ ] Al iniciar sesión en `https://<web>`, la cookie `lexdag_session` es *first-party* (`HttpOnly; Secure; SameSite=Lax`, sin `Domain=` de terceros).
+- [ ] Rutas profundas SPA (ej. `/orgs/<id>/repos/<id>/graph`) cargan `index.html` con estado `200` desde CDN sin invocar Functions.
 - [ ] En Grafana Explore aparecen trazas con rutas normalizadas `chi`, métricas `lexdag_*` y logs con `trace_id`/`span_id` sin PII.

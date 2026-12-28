@@ -39,7 +39,8 @@ const (
 	auditActionPRCreated        = "pr.created"
 	auditActionPRUpdated        = "pr.updated"
 	auditActionPRClosed         = "pr.closed"
-	auditActionPRSynced         = "pr.synced"
+	auditActionPRSynced            = "pr.synced"
+	auditActionPRConflictsResolved = "pr.conflicts_resolved"
 	auditActionCitationAdded    = "pr.citation_added"
 	auditActionCitationRemoved  = "pr.citation_removed"
 	auditActionChecksRetried    = "pr.checks_retried"
@@ -263,11 +264,27 @@ type PRDiffReport struct {
 	SubstantiveChanges []governance.SubstantiveChange `json:"substantive_changes"`
 }
 
-// SyncResult es la respuesta de POST .../prs/{prId}/sync.
+// ResolveSyncDocumentInput representa un documento Markdown completo enviado para resolver conflictos.
+type ResolveSyncDocumentInput struct {
+	Markdown string `json:"markdown"`
+}
+
+// ResolveSyncInput define el payload para resolver explícitamente conflictos 3-way de un PR abierto.
+type ResolveSyncInput struct {
+	ExpectedSourceHead string
+	ExpectedTargetHead string
+	Message            string
+	Documents          []ResolveSyncDocumentInput
+	DeletedDocKeys     []string
+	RulesYAML          *string
+	DeleteRules        bool
+}
+
+// SyncResult es la respuesta de POST .../prs/{prId}/sync y .../sync/resolve.
 type SyncResult struct {
 	PRID           uuid.UUID      `json:"pr_id"`
 	Synced         bool           `json:"synced"`
-	Status         string         `json:"status"` // "already_up_to_date" | "synced"
+	Status         string         `json:"status"` // "already_up_to_date" | "synced" | "resolved"
 	IsPureSync     bool           `json:"is_pure_sync"`
 	CommitHash     string         `json:"commit_hash"`
 	TargetHeadHash string         `json:"target_head_hash"`

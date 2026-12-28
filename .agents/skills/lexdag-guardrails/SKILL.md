@@ -5,9 +5,9 @@ description: "Compuertas automatizadas de arquitectura, RLS, inmutabilidad de au
 
 # lexdag-guardrails
 
-Skill propia del repositorio `lexdag` para ejecutar y diagnosticar de forma coordinada las cuatro barreras de defensa estática del proyecto antes de abrir un PR o cerrar una `SPEC-NN`.
+Skill propia del repositorio `lexdag` para ejecutar y diagnosticar de forma coordinada las cinco barreras de defensa estática del proyecto antes de abrir un PR o cerrar una `SPEC-NN`.
 
-## Las 4 compuertas coordinadas
+## Las 5 compuertas coordinadas
 
 1. **`depguard` (`.golangci.yml` v2 — `just lint`)**
    - Garantiza que `internal/domain/` permanezca 100 % puro (sin red, BD, filesystem, HTTP ni CLI).
@@ -29,9 +29,19 @@ Skill propia del repositorio `lexdag` para ejecutar y diagnosticar de forma coor
    - **`web-dependencia-prohibida`:** cuando exista `web/package.json`, prohíbe `react-markdown`, `remark*`, `rehype*`, `marked`, `markdown-it`, `showdown` y `micromark` (fuente única en Go vía `POST /parse` y `POST /format`).
    - **`pgvector-index-prohibido`:** prohíbe índices aproximados `USING hnsw` o `USING ivfflat` en `internal/storage/postgres/migrations/*.sql` (v1 usa scan exacto filtrado).
    - **`mcp-tool-prohibida`:** inspecciona el AST de `internal/mcpserver/` para impedir registrar cualquier `mcp.Tool` cuyo `Name` contenga `approve`, `merge`, `review` o `admin` (barrera HITL de `ADR-0003`).
+5. **`check-e2e-quality` (`cmd/guardrails check-e2e-quality` — `just check-e2e-quality`)**
+   - Audita `web/e2e/` (ignorando comentarios `//` y `/* ... */`) con 7 reglas anti-flakiness:
+     - `e2e-sin-pruebas`: exige al menos un archivo `*.spec.ts` en `web/e2e/`.
+     - `e2e-wait-for-timeout-prohibido`: prohíbe `waitForTimeout(`.
+     - `e2e-force-true-prohibido`: prohíbe `force: true`.
+     - `e2e-only-o-skip-prohibido`: prohíbe `test.only`, `test.describe.only`, `test.skip` y `test.fixme`.
+     - `e2e-networkidle-prohibido`: prohíbe `'networkidle'` / `"networkidle"`.
+     - `e2e-selector-fragil-prohibido`: prohíbe `xpath=`, `locator('//')`, `:nth-child(`, `:nth-of-type(` y `page.evaluate(`.
+     - `e2e-sin-asercion`: exige al menos una llamada a `expect(` en cada `*.spec.ts`.
 
 ## Flujo recomendado
 
 - Pipeline rápido sin BD: `just ci` (`check-spec`, `check-guardrails`, `sqlc-vet`, `lint`, `test`, `vuln`).
 - Verificación completa con PostgreSQL 17 real: `just db-up`, `just migrate-up`, `just test-integration`.
+- Verificación frontend y E2E: `just web-ci` (incluye `check-e2e-quality`) y `just web-e2e`.
 - Nunca silenciar una regla de `check-guardrails` ni ampliar `rlsExceptions` sin aprobar primero una decisión nueva en `.agents/CONTEXT.md` §9 y el ADR correspondiente.

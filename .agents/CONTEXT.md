@@ -1,12 +1,12 @@
 # `lexdag` — Contexto raíz del proyecto
 
-> **Estado del proyecto al 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`), `SPEC-17` y `SPEC-18` (`v1.0` — Observabilidad OTel, despliegue cloud y visor editorial completo *Warm Paper* en `web/`) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`; `P-3` cerrado y promovido a `D-18` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en `accepted`.** Siguiente paso: redactar y aprobar `SPEC-19` (`v1.0` — Editor CodeMirror 6 y mutaciones editoriales en `web/`).
+> **Estado del proyecto al 2026-12-27.** **Hitos `v0.1` (`SPEC-01..SPEC-05`), `v0.2` (`SPEC-06..SPEC-12`), `v0.3` (`SPEC-13..SPEC-16`) y `v1.0` (`SPEC-17..SPEC-20` — Observabilidad OTel, despliegue cloud, visor editorial completo *Warm Paper*, editor CodeMirror 6, resolución visual de conflictos, Grafo Merkle DAG `@xyflow/react`, Cloudflare Pages + Functions, `data-testid` en todo `web/` y suite E2E Playwright real) completados.** `P-1` cerrado y promovido a `D-16`; `P-2` cerrado y promovido a `D-17`; `P-3` cerrado y promovido a `D-18` (sin pendientes abiertos). **`ADR-0001..ADR-0006` en `accepted`.**
 >
 > **Propósito de este documento.** Fuente única de verdad sobre visión, alcance, hitos, decisiones (`D-01..D-18`), pendientes (ninguno abierto) y convenciones de `lexdag`. Cualquier agente o colaborador debe poder trabajar leyendo este archivo y sus enlaces sin releer conversaciones previas.
 >
 > Estados: **Decidido** (vinculante) · **Propuesto** (vigente a falta de confirmación) · **Pendiente** (requiere decisión humana).
 >
-> Última actualización: 2026-12-27 (Cierre de `SPEC-18` — Visor Editorial Completo *Warm Paper* e Historial en `web/` con `@tanstack/react-router`, sin cambios en backend Go ni en `openapi.json`).
+> Última actualización: 2026-12-27 (Cierre de `SPEC-20` e hito `v1.0` — Grafo Merkle DAG `@xyflow/react`, Cloudflare Pages + Functions, requisito `data-testid` en `web/` y suite E2E Playwright real).
 
 ---
 
@@ -109,7 +109,7 @@ Estética *Warm Paper / Calm Editorial* (`#FAF8F4` lienzo, `#1E2028` tinta, `New
 ## 7. Calidad, operación y metodología de desarrollo
 
 - **Metodología:** Spec-Driven Development según [`planning/sdd-process.md`](../planning/sdd-process.md) con specs redactadas *Just-in-Time* (solo `SPEC-01` y `SPEC-02` al arranque) y caja de tiempo de 1–2 sesiones por SPEC (1.5× → recortar opcionales). Plan de herramientas y skills JIT en [`planning/pbp-development.md`](../planning/pbp-development.md) §3.
-- **Testing:** TDD + `rapid` + `Fuzz*` en `internal/domain/`; integración contra PostgreSQL real (incluyendo tests cross-tenant RLS esperando `404`); `benchstat` en 1k y 10k cláusulas; E2E con Playwright en `SPEC-20`.
+- **Testing:** TDD + `rapid` + `Fuzz*` en `internal/domain/`; integración contra PostgreSQL real (incluyendo tests cross-tenant RLS esperando `404`); `benchstat` en 1k y 10k cláusulas; pruebas Vitest y E2E con Playwright en `web/` (`SPEC-20`) apoyadas en atributos `data-testid` estables en kebab-case en todas las pantallas y controles interactivos clave (en complemento a locators accesibles por rol/etiqueta).
 - **Vocabulario de dominio:** [`GLOSSARY.md`](../GLOSSARY.md) (lenguaje ubicuo puro).
 
 ---
@@ -164,5 +164,6 @@ Estética *Warm Paper / Calm Editorial* (`#FAF8F4` lienzo, `#1E2028` tinta, `New
 - `SELECT set_config('app.org_id', $1, true)` en toda transacción multi-tenant (nunca `SET LOCAL ... = $1`).
 - Sin `go install ...@latest`; herramientas Go fijadas en `tools.mod` (`go get -modfile=tools.mod -tool` y `go tool -modfile=tools.mod`).
 - Pruebas nombradas por `RF-n` (TDD + `rapid` + `Fuzz*` en dominio; integración contra Postgres real).
+- Toda pantalla (`web/src/pages/`) y componente interactivo clave (`web/src/components/`) debe incluir atributos `data-testid` estables en kebab-case para pruebas Vitest y Playwright (sin reemplazar la accesibilidad semántica).
 - Cero PII en logs, telemetría o commits; delimitar texto contractual como dato no confiable ante LLM/MCP.
 - Actualizar `taskboard.md`, `docs/specs/README.md` y `.agents/CONTEXT.md` (si aplica) en el mismo cambio al cerrar tareas.

@@ -644,6 +644,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/repos/{repoId}/prs/{prId}/sync/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolver conflictos 3-way de un PR con commit de 2 padres (is_pure_sync=false) */
+        post: operations["org-prs-sync-resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/repos/{repoId}/search": {
         parameters: {
             query?: never;
@@ -1654,6 +1671,32 @@ export interface components {
             slug: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ResolveSyncDocInput: {
+            /** @description Contenido Markdown completo del documento resuelto. */
+            markdown: string;
+        };
+        ResolveSyncInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/ResolveSyncInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Indica eliminación explícita de .lexdag/rules.yaml. */
+            delete_rules?: boolean;
+            /** @description Claves doc_key eliminadas explícitamente para resolver conflictos. */
+            deleted_doc_keys?: string[] | null;
+            /** @description Documentos Markdown completos que resuelven conflictos. */
+            documents?: components["schemas"]["ResolveSyncDocInput"][] | null;
+            /** @description Head vigente de la rama origen (CAS). */
+            expected_source_head: string;
+            /** @description Head vigente de main (CAS). */
+            expected_target_head: string;
+            /** @description Mensaje de confirmación de la resolución (sin PII). */
+            message: string;
+            /** @description Contenido YAML completo de .lexdag/rules.yaml resuelto. */
+            rules_yaml?: string;
         };
         RetryChecksResult: {
             /**
@@ -3637,6 +3680,46 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "org-prs-sync-resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description UUID de la organización. */
+                orgId: string;
+                /** @description UUID del repositorio. */
+                repoId: string;
+                /** @description UUID de la propuesta de cambio. */
+                prId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveSyncInputBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

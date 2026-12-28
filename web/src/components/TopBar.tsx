@@ -2,11 +2,13 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
+  FileCheck2,
   FileText,
   FolderGit2,
   GitPullRequest,
   History,
   LogOut,
+  Network,
   Search,
   ShieldCheck,
 } from "lucide-react";
@@ -20,7 +22,7 @@ function parseActiveRouteContext(pathname: string): {
   orgId: string | null;
   repoId: string | null;
   branch: string | null;
-  section: "docs" | "prs" | "history" | "search" | "repos" | null;
+  section: "docs" | "prs" | "evidence" | "history" | "graph" | "search" | "repos" | null;
 } {
   const orgMatch = pathname.match(/^\/orgs\/([^/]+)/);
   const orgId = orgMatch?.[1] ? decodeURIComponent(orgMatch[1]) : null;
@@ -31,11 +33,15 @@ function parseActiveRouteContext(pathname: string): {
   );
   const branch = branchMatch?.[1] ? decodeURIComponent(branchMatch[1]) : null;
 
-  let section: "docs" | "prs" | "history" | "search" | "repos" | null = null;
+  let section: "docs" | "prs" | "evidence" | "history" | "graph" | "search" | "repos" | null = null;
   if (/\/branches\/[^/]+\/(docs|rules)(\/|$)/.test(pathname)) {
     section = "docs";
   } else if (/\/prs(\/|$)/.test(pathname)) {
     section = "prs";
+  } else if (/\/evidence(\/|$)/.test(pathname)) {
+    section = "evidence";
+  } else if (/\/graph(\/|$)/.test(pathname)) {
+    section = "graph";
   } else if (/\/branches\/[^/]+\/history(\/|$)/.test(pathname)) {
     section = "history";
   } else if (/\/branches\/[^/]+\/search(\/|$)/.test(pathname)) {
@@ -115,6 +121,18 @@ export function TopBar() {
         params: { orgId: selectedOrgId, repoId: nextRepoId },
         search: {},
       });
+    } else if (ctx.section === "evidence") {
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/evidence",
+        params: { orgId: selectedOrgId, repoId: nextRepoId },
+        search: {},
+      });
+    } else if (ctx.section === "graph") {
+      void navigate({
+        to: "/orgs/$orgId/repos/$repoId/graph",
+        params: { orgId: selectedOrgId, repoId: nextRepoId },
+        search: {},
+      });
     } else if (ctx.section === "history") {
       void navigate({
         to: "/orgs/$orgId/repos/$repoId/branches/$branch/history",
@@ -156,7 +174,7 @@ export function TopBar() {
     );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#C8C0B2] bg-[#FAF8F4]/95 backdrop-blur-sm">
+    <header data-testid="top-bar" className="sticky top-0 z-30 border-b border-[#C8C0B2] bg-[#FAF8F4]/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
           {selectedOrgId ? (
@@ -198,6 +216,7 @@ export function TopBar() {
                 </label>
                 <select
                   id="org-selector"
+                  data-testid="org-selector"
                   value={selectedOrgId ?? ""}
                   onChange={(e) => handleSelectOrg(e.target.value)}
                   className="h-8 rounded-md border border-[#8F8677] bg-white px-2.5 text-sm text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
@@ -231,6 +250,7 @@ export function TopBar() {
             </label>
             <select
               id="repo-selector"
+              data-testid="repo-selector"
               value={selectedRepoId ?? ""}
               onChange={(e) => handleSelectRepo(e.target.value)}
               disabled={reposQuery.isLoading || repos.length === 0}
@@ -268,6 +288,7 @@ export function TopBar() {
             className="flex flex-wrap items-center gap-1"
           >
             <Link
+              data-testid="nav-docs"
               to="/orgs/$orgId/repos/$repoId/branches/$branch/docs"
               params={{
                 orgId: selectedOrgId,
@@ -281,6 +302,7 @@ export function TopBar() {
               Documentos
             </Link>
             <Link
+              data-testid="nav-prs"
               to="/orgs/$orgId/repos/$repoId/prs"
               params={{ orgId: selectedOrgId, repoId: selectedRepoId }}
               search={{}}
@@ -291,6 +313,18 @@ export function TopBar() {
               Propuestas (PRs)
             </Link>
             <Link
+              data-testid="nav-evidence"
+              to="/orgs/$orgId/repos/$repoId/evidence"
+              params={{ orgId: selectedOrgId, repoId: selectedRepoId }}
+              search={{}}
+              aria-current={ctx.section === "evidence" ? "page" : undefined}
+              className={navItemClass(ctx.section === "evidence")}
+            >
+              <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Evidencias
+            </Link>
+            <Link
+              data-testid="nav-history"
               to="/orgs/$orgId/repos/$repoId/branches/$branch/history"
               params={{
                 orgId: selectedOrgId,
@@ -305,6 +339,21 @@ export function TopBar() {
               Historial
             </Link>
             <Link
+              data-testid="nav-graph"
+              to="/orgs/$orgId/repos/$repoId/graph"
+              params={{
+                orgId: selectedOrgId,
+                repoId: selectedRepoId,
+              }}
+              search={{}}
+              aria-current={ctx.section === "graph" ? "page" : undefined}
+              className={navItemClass(ctx.section === "graph")}
+            >
+              <Network className="h-3.5 w-3.5" aria-hidden="true" />
+              Grafo DAG
+            </Link>
+            <Link
+              data-testid="nav-search"
               to="/orgs/$orgId/repos/$repoId/branches/$branch/search"
               params={{
                 orgId: selectedOrgId,
@@ -329,6 +378,7 @@ export function TopBar() {
             {session.display_name}
           </span>
           <Button
+            data-testid="logout-button"
             variant="outline"
             size="sm"
             onClick={onLogout}
