@@ -130,8 +130,11 @@ export function DocumentViewerPage({
     const domId =
       clauseId === "preambulo" ? "clause-preambulo" : `clause-${clauseId}`;
     const el = document.getElementById(domId);
-    if (el && typeof el.scrollIntoView === "function") {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (el) {
+      if (typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      el.focus({ preventScroll: true });
     }
   }, [panel, clauseId, doc, clauseMissing]);
 
@@ -421,6 +424,7 @@ export function DocumentViewerPage({
           {hasPreamble ? (
             <section
               id="clause-preambulo"
+              tabIndex={-1}
               aria-label="Preámbulo del documento"
               data-highlighted={clauseId === "preambulo" ? "true" : "false"}
               className={cn(
@@ -517,6 +521,7 @@ export function DocumentViewerPage({
                   <section
                     key={clause.id}
                     id={`clause-${clause.id}`}
+                    tabIndex={-1}
                     data-highlighted={isHighlighted ? "true" : "false"}
                     className={cn(
                       "rounded-md border p-5 transition-colors",

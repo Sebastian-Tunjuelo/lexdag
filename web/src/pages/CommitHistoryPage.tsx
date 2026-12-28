@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -50,6 +50,7 @@ export function CommitHistoryPage({
     null,
   );
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  const verifyReqIdRef = useRef(0);
 
   const commitsQuery = useQuery({
     queryKey: ["commits", orgId, repoId, branch],
@@ -65,8 +66,10 @@ export function CommitHistoryPage({
     enabled: Boolean(activeCommitHash),
   });
 
-  // Reinicia el resultado de verificación al cambiar de confirmación.
+  // Reinicia el resultado de verificación e invalida solicitudes en vuelo al cambiar de confirmación.
   useEffect(() => {
+    verifyReqIdRef.current += 1;
+    setVerifying(false);
     setVerifyResult(null);
     setVerifyError(null);
   }, [orgId, repoId, activeCommitHash]);
@@ -82,20 +85,25 @@ export function CommitHistoryPage({
   // Verificación criptográfica histórica exclusivamente bajo demanda explícita.
   const handleVerifyCommit = async () => {
     if (!activeCommitHash) return;
+    const reqId = ++verifyReqIdRef.current;
     setVerifying(true);
     setVerifyError(null);
     setVerifyResult(null);
     try {
       const report = await verifyCommit(orgId, repoId, activeCommitHash);
+      if (reqId !== verifyReqIdRef.current) return;
       setVerifyResult(report);
     } catch (err) {
+      if (reqId !== verifyReqIdRef.current) return;
       setVerifyError(
         isApiProblemError(err)
           ? err.detail
           : "No fue posible verificar criptográficamente la confirmación.",
       );
     } finally {
-      setVerifying(false);
+      if (reqId === verifyReqIdRef.current) {
+        setVerifying(false);
+      }
     }
   };
 

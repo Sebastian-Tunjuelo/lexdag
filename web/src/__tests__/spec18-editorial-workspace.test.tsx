@@ -3,6 +3,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/App";
+import { PRChecksTab } from "@/components/PRChecksTab";
 import { checkTypeLabel } from "@/lib/utils";
 import {
   ATTEST_HASH,
@@ -474,6 +475,7 @@ describe("SPEC-18: Visor editorial completo Warm Paper e historial", () => {
       "data-highlighted",
       "true",
     );
+    expect(document.getElementById("clause-alcance")).toHaveFocus();
     first.unmount();
 
     // Documento sin preámbulo NO debe invocar POST /api/v1/parse
@@ -864,6 +866,18 @@ describe("SPEC-18: Visor editorial completo Warm Paper e historial", () => {
       await screen.findByText(/Límite de búsquedas alcanzado/i),
     ).toBeInTheDocument();
     expect(queryInput).toHaveValue("notificación de incidentes");
+
+    // Cambiar de rama limpia resultados y errores previos para evitar enlaces cruzados
+    await act(async () => {
+      history.push(
+        `/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/branches/propuesta/search`,
+      );
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/Límite de búsquedas alcanzado/i),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it("RF-7: preservacion HITL SPEC-12 con etiqueta rag_contradictions, accesibilidad Warm Paper, check-guardrails sin parsers Markdown JS, web-ci sin drift y verificacion operativa contra lexdagd+seed", () => {
@@ -874,5 +888,44 @@ describe("SPEC-18: Visor editorial completo Warm Paper e historial", () => {
     expect(checkTypeLabel("term_rules")).toBe(
       "Reglas de términos (.lexdag/rules.yaml)",
     );
+
+    renderWithQuery(
+      <PRChecksTab
+        pr={makePRDetail({
+          checks: [
+            {
+              check_type: "rag_contradictions",
+              head_commit_hash: HEAD_HASH,
+              target_commit_hash: TARGET_HASH,
+              status: "passed",
+              critical_count: 0,
+              warning_count: 1,
+              summary: "1 posible contradicción para revisión humana",
+              findings: [
+                {
+                  severity: "warning",
+                  code: "POSSIBLE_CONTRADICTION",
+                  doc_key: "sla-cloud",
+                  clause_id: "incidentes",
+                  message: "Posible discrepancia en plazo de notificación.",
+                },
+              ],
+            },
+          ],
+        })}
+        activeRole="approver"
+        retrying={false}
+        retryError={null}
+        retrySuccess={null}
+        onRetryChecks={() => {}}
+      />,
+    );
+    expect(
+      screen.getByText("Detección asistida de contradicciones (RAG)"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Posible discrepancia en plazo de notificación."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Advertencia")).toBeInTheDocument();
   });
 });

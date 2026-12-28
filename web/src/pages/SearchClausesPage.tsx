@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Search } from "lucide-react";
 import {
@@ -38,6 +38,17 @@ export function SearchClausesPage({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [output, setOutput] = useState<SearchOutput | null>(null);
+  const searchReqIdRef = useRef(0);
+
+  // Reinicia resultados y errores al cambiar de organización, repositorio o rama
+  // para impedir resultados obsoletos y enlaces profundos hacia el contexto equivocado.
+  useEffect(() => {
+    searchReqIdRef.current += 1;
+    setOutput(null);
+    setSearchError(null);
+    setValidationError(null);
+    setSearching(false);
+  }, [orgId, repoId, branch]);
 
   const handleModeChange = (nextMode: SearchMode) => {
     void navigate({
@@ -60,6 +71,7 @@ export function SearchClausesPage({
     setValidationError(null);
     setSearchError(null);
     setSearching(true);
+    const reqId = ++searchReqIdRef.current;
     try {
       const res = await searchClauses(orgId, repoId, {
         query: trimmed,
@@ -67,8 +79,10 @@ export function SearchClausesPage({
         mode: initialMode,
         limit: 10,
       });
+      if (reqId !== searchReqIdRef.current) return;
       setOutput(res);
     } catch (err) {
+      if (reqId !== searchReqIdRef.current) return;
       setOutput(null);
       setSearchError(
         isApiProblemError(err)
@@ -76,7 +90,9 @@ export function SearchClausesPage({
           : "No fue posible ejecutar la búsqueda en el repositorio.",
       );
     } finally {
-      setSearching(false);
+      if (reqId === searchReqIdRef.current) {
+        setSearching(false);
+      }
     }
   };
 

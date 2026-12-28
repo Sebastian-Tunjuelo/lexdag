@@ -10,7 +10,7 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { listRepos } from "@/lib/api/client";
+import { getRepo, listRepos } from "@/lib/api/client";
 import { useWorkspace } from "@/lib/workspace-context";
 import { cn, roleLabel } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -71,7 +71,18 @@ export function TopBar() {
 
   const repos = reposQuery.data ?? [];
   const selectedRepoId = ctx.repoId;
-  const activeRepo = repos.find((r) => r.id === selectedRepoId) ?? null;
+  const listedRepo = repos.find((r) => r.id === selectedRepoId) ?? null;
+
+  const missingRepoQuery = useQuery({
+    queryKey: ["repo", selectedOrgId, selectedRepoId],
+    queryFn: () => getRepo(selectedOrgId as string, selectedRepoId as string),
+    enabled:
+      Boolean(selectedOrgId && selectedRepoId) &&
+      !reposQuery.isLoading &&
+      !listedRepo,
+  });
+
+  const activeRepo = listedRepo ?? missingRepoQuery.data ?? null;
   const activeBranch = ctx.branch ?? activeRepo?.default_branch ?? "main";
 
   const handleSelectOrg = (nextOrgId: string) => {
@@ -233,6 +244,12 @@ export function TopBar() {
                 <>
                   {!selectedRepoId ? (
                     <option value="">Todos los repositorios</option>
+                  ) : null}
+                  {selectedRepoId && !listedRepo && activeRepo ? (
+                    <option value={activeRepo.id}>
+                      {activeRepo.name}
+                      {activeRepo.archived_at ? " (Archivado)" : ""}
+                    </option>
                   ) : null}
                   {repos.map((r) => (
                     <option key={r.id} value={r.id}>
