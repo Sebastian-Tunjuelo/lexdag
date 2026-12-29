@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/Sebastian-Tunjuelo/lexdag/internal/observability"
 )
 
 // version se inyecta en tiempo de compilación mediante -ldflags="-X main.version=...".
-var version = "0.4.0-dev"
+var version = "1.0.0-dev"
 
 func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "healthcheck" {
@@ -21,7 +23,8 @@ func main() {
 		return
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	logger := observability.NewLogger(os.Stderr, slog.LevelInfo, nil)
+	slog.SetDefault(logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

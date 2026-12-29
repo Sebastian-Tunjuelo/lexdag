@@ -8,6 +8,7 @@ superuser_dsn := env_var_or_default("LEXDAG_SUPERUSER_DSN", "postgres://postgres
 s3_endpoint := env_var_or_default("LEXDAG_S3_ENDPOINT", "http://localhost:9000")
 s3_region := env_var_or_default("LEXDAG_S3_REGION", "us-east-1")
 s3_bucket := env_var_or_default("LEXDAG_S3_BUCKET", "lexdag-evidence-test")
+s3_dev_bucket := env_var_or_default("LEXDAG_S3_BUCKET", "lexdag-evidence-dev")
 s3_access_key := env_var_or_default("LEXDAG_S3_ACCESS_KEY_ID", "lexdag_dev_minio")
 s3_secret_key := env_var_or_default("LEXDAG_S3_SECRET_ACCESS_KEY", "lexdag_dev_minio_password")
 
@@ -66,11 +67,11 @@ docker-build:
 # Siembra de forma idempotente el dataset demostrativo CC BY 4.0 (solo desarrollo local)
 [windows]
 seed:
-    $env:LEXDAG_ALLOW_DEMO_SEED = "true"; $env:LEXDAG_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_S3_REGION = "{{s3_region}}"; $env:LEXDAG_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go run ./cmd/lexdagd seed
+    $env:LEXDAG_ALLOW_DEMO_SEED = "true"; $env:LEXDAG_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_S3_REGION = "{{s3_region}}"; $env:LEXDAG_S3_BUCKET = "{{s3_dev_bucket}}"; $env:LEXDAG_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go run ./cmd/lexdagd seed
 
 [unix]
 seed:
-    LEXDAG_ALLOW_DEMO_SEED=true LEXDAG_APP_DSN="{{app_dsn}}" LEXDAG_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_S3_REGION="{{s3_region}}" LEXDAG_S3_BUCKET="{{s3_bucket}}" LEXDAG_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go run ./cmd/lexdagd seed
+    LEXDAG_ALLOW_DEMO_SEED=true LEXDAG_APP_DSN="{{app_dsn}}" LEXDAG_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_S3_REGION="{{s3_region}}" LEXDAG_S3_BUCKET="{{s3_dev_bucket}}" LEXDAG_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go run ./cmd/lexdagd seed
 
 # Ejecuta la suite de evaluación comparativa RAG (full_context vs fts vs vector vs rrf) con proveedor fake y compuertas CI
 [windows]
@@ -108,11 +109,11 @@ sqlc-vet:
 # Ejecuta pruebas de integración contra PostgreSQL 17 y MinIO reales
 [windows]
 test-integration:
-    $env:LEXDAG_REQUIRE_DB_TESTS = "1"; $env:LEXDAG_REQUIRE_S3_TESTS = "1"; $env:LEXDAG_TEST_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_TEST_WORKER_DSN = "{{worker_dsn}}"; $env:LEXDAG_TEST_MIGRATOR_DSN = "{{migrator_dsn}}"; $env:LEXDAG_TEST_SUPERUSER_DSN = "{{superuser_dsn}}"; $env:LEXDAG_TEST_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_TEST_S3_REGION = "{{s3_region}}"; $env:LEXDAG_TEST_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_TEST_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_TEST_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/ai/... ./internal/rag/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+    $env:LEXDAG_REQUIRE_DB_TESTS = "1"; $env:LEXDAG_REQUIRE_S3_TESTS = "1"; $env:LEXDAG_TEST_APP_DSN = "{{app_dsn}}"; $env:LEXDAG_TEST_WORKER_DSN = "{{worker_dsn}}"; $env:LEXDAG_TEST_MIGRATOR_DSN = "{{migrator_dsn}}"; $env:LEXDAG_TEST_SUPERUSER_DSN = "{{superuser_dsn}}"; $env:LEXDAG_TEST_S3_ENDPOINT = "{{s3_endpoint}}"; $env:LEXDAG_TEST_S3_REGION = "{{s3_region}}"; $env:LEXDAG_TEST_S3_BUCKET = "{{s3_bucket}}"; $env:LEXDAG_TEST_S3_ACCESS_KEY_ID = "{{s3_access_key}}"; $env:LEXDAG_TEST_S3_SECRET_ACCESS_KEY = "{{s3_secret_key}}"; go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/ai/... ./internal/rag/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/mcpserver/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
 
 [unix]
 test-integration:
-    LEXDAG_REQUIRE_DB_TESTS=1 LEXDAG_REQUIRE_S3_TESTS=1 LEXDAG_TEST_APP_DSN="{{app_dsn}}" LEXDAG_TEST_WORKER_DSN="{{worker_dsn}}" LEXDAG_TEST_MIGRATOR_DSN="{{migrator_dsn}}" LEXDAG_TEST_SUPERUSER_DSN="{{superuser_dsn}}" LEXDAG_TEST_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_TEST_S3_REGION="{{s3_region}}" LEXDAG_TEST_S3_BUCKET="{{s3_bucket}}" LEXDAG_TEST_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_TEST_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/ai/... ./internal/rag/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+    LEXDAG_REQUIRE_DB_TESTS=1 LEXDAG_REQUIRE_S3_TESTS=1 LEXDAG_TEST_APP_DSN="{{app_dsn}}" LEXDAG_TEST_WORKER_DSN="{{worker_dsn}}" LEXDAG_TEST_MIGRATOR_DSN="{{migrator_dsn}}" LEXDAG_TEST_SUPERUSER_DSN="{{superuser_dsn}}" LEXDAG_TEST_S3_ENDPOINT="{{s3_endpoint}}" LEXDAG_TEST_S3_REGION="{{s3_region}}" LEXDAG_TEST_S3_BUCKET="{{s3_bucket}}" LEXDAG_TEST_S3_ACCESS_KEY_ID="{{s3_access_key}}" LEXDAG_TEST_S3_SECRET_ACCESS_KEY="{{s3_secret_key}}" go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/ai/... ./internal/rag/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/mcpserver/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
 
 # Ejecuta el pipeline local completo equivalente a CI
 ci: check-spec check-guardrails sqlc-vet lint test vuln

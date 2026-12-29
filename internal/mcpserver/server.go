@@ -21,7 +21,7 @@ func NewServer(backend Backend, cfg ServerConfig) (*mcp.Server, error) {
 	}
 	version := strings.TrimSpace(cfg.Version)
 	if version == "" {
-		version = "0.3.0-dev"
+		version = "1.0.0-dev"
 	}
 
 	srv := mcp.NewServer(

@@ -1,6 +1,7 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CopyButton } from "@/components/CopyButton";
 import { PRDetailView } from "@/components/PRDetailView";
 import {
   EV_1_ID,
@@ -145,5 +146,96 @@ describe("RF-5: citas Gate 1 con descarga segura, checks/retry explícito y sync
     });
     expect(screen.getByText(/99\.7%/)).toBeInTheDocument();
     expect(syncCalls).toBe(1);
+  });
+
+  it("AUD-13: detiene el polling de checks tras 3 fallos consecutivos y CopyButton limpia su timer al desmontar", async () => {
+    vi.useFakeTimers();
+    try {
+      let prCalls = 0;
+      const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+        const req = input instanceof Request ? input : new Request(input, init);
+        const url = new URL(req.url, "http://localhost:5173");
+        if (url.pathname.endsWith(`/prs/${PR_1_ID}`)) {
+          prCalls += 1;
+          if (prCalls === 1) {
+            return jsonResponse(
+              makePRDetail({
+                checks: [
+                  {
+                    check_type: "rag_contradictions",
+                    head_commit_hash: HEAD_HASH,
+                    target_commit_hash: TARGET_HASH,
+                    status: "running",
+                    critical_count: 0,
+                    warning_count: 0,
+                    findings: [],
+                    summary: "Evaluando…",
+                  },
+                ],
+              }),
+            );
+          }
+          return jsonResponse(
+            { status: 500, code: "INTERNAL_ERROR", detail: "Fallo transitorio" },
+            500,
+          );
+        }
+        if (url.pathname.endsWith(`/prs/${PR_1_ID}/diff`)) {
+          return jsonResponse(makeDiffReport({ modified_docs: [] }));
+        }
+        return jsonResponse({});
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      renderWithQuery(
+        <PRDetailView
+          orgId={ORG_A_ID}
+          repoId={REPO_1_ID}
+          prId={PR_1_ID}
+          activeRole="editor"
+          onResetPRSelection={vi.fn()}
+        />,
+      );
+
+      // Carga inicial exitosa con check running.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(prCalls).toBe(1);
+
+      // 3 fallos consecutivos de polling (5s cada uno) y luego corte.
+      for (let i = 0; i < 6; i++) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10000);
+        });
+      }
+      expect(prCalls).toBe(4);
+      expect(screen.getByTestId("pr-polling-paused-alert")).toBeInTheDocument();
+
+      // Verifica que no continúa consultando después del corte.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60000);
+      });
+      expect(prCalls).toBe(4);
+
+      // CopyButton limpia su timer al desmontarse sin warnings ni errores.
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn().mockResolvedValue(undefined) },
+        configurable: true,
+      });
+      const clearTimeoutSpy = vi.spyOn(window, "clearTimeout");
+      const { unmount, getByRole } = renderWithQuery(
+        <CopyButton value="abc123" label="Copiar prueba" />,
+      );
+      await act(async () => {
+        getByRole("button", { name: "Copiar prueba" }).click();
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      unmount();
+      expect(clearTimeoutSpy).toHaveBeenCalled();
+      clearTimeoutSpy.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

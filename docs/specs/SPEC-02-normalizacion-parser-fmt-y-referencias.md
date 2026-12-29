@@ -12,7 +12,7 @@
 
 Para versionar contratos por cláusula con hashes estables entre Windows, Linux y CI, `lexdag` necesita un paquete de dominio puro (`internal/domain/clause`) que convierta cualquier documento Markdown canónico en una estructura de cláusulas inequívoca y libre de ambigüedades de formato.
 
-Esta spec lleva a producción y endurece los hallazgos de [`spike/`](../../spike/) (normalización LF/BOM/NFC/trim, `goldmark` con `parser.WithAttribute()` y `extension.Table`, exclusión de ordinales en títulos, cuerpo padre sin hijas y referencias cruzadas) e incorpora el formateador determinístico `FormatIDs` (`lexdag fmt`), todo protegido con TDD, `pgregory.net/rapid` y `Fuzz*`.
+Esta spec lleva a producción y endurece los hallazgos de `spike/` (retirado tras `v1.0`; normalización LF/BOM/NFC/trim, `goldmark` con `parser.WithAttribute()` y `extension.Table`, exclusión de ordinales en títulos, cuerpo padre sin hijas y referencias cruzadas) e incorpora el formateador determinístico `FormatIDs` (`lexdag fmt`), todo protegido con TDD, `pgregory.net/rapid` y `Fuzz*`.
 
 ## 2. Alcance
 

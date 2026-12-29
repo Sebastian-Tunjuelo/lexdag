@@ -573,26 +573,33 @@ func buildChecksSnapshot(prID uuid.UUID, headHash, targetHash string, rows []db.
 
 func resolveReviewerRoles(ctx context.Context, q *db.Queries, orgID uuid.UUID, reviews []db.PrReview) (map[uuid.UUID]governance.Role, error) {
 	roles := make(map[uuid.UUID]governance.Role)
+	if len(reviews) == 0 {
+		return roles, nil
+	}
+
+	seen := make(map[uuid.UUID]struct{}, len(reviews))
+	userIDs := make([]string, 0, len(reviews))
 	for _, rev := range reviews {
-		if _, seen := roles[rev.ReviewerID]; seen {
+		if _, ok := seen[rev.ReviewerID]; ok {
 			continue
 		}
-		m, err := q.GetMembership(ctx, db.GetMembershipParams{
-			OrganizationID: orgID,
-			UserID:         rev.ReviewerID,
-		})
-		if err != nil {
-			if errors.Is(postgres.MapError(err), postgres.ErrNotFound) {
-				// Usuario sin membresía activa: no posee pr:review.
-				continue
-			}
-			return nil, err
-		}
+		seen[rev.ReviewerID] = struct{}{}
+		userIDs = append(userIDs, rev.ReviewerID.String())
+	}
+
+	memberships, err := q.ListMembershipsByOrgAndUsers(ctx, db.ListMembershipsByOrgAndUsersParams{
+		OrganizationID: orgID,
+		UserIds:        userIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range memberships {
 		role, err := governance.ParseRole(m.Role)
 		if err != nil {
 			return nil, err
 		}
-		roles[rev.ReviewerID] = role
+		roles[m.UserID] = role
 	}
 	return roles, nil
 }

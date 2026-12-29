@@ -12,6 +12,37 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (
+            id.includes("@codemirror/view") ||
+            id.includes("@codemirror/state")
+          ) {
+            return "codemirror-core";
+          }
+          if (id.includes("@codemirror") || id.includes("@lezer")) {
+            return "codemirror-lang";
+          }
+          if (id.includes("@xyflow")) {
+            return "xyflow";
+          }
+          if (
+            id.includes("react-dom") ||
+            id.includes("/react/") ||
+            id.includes("\\react\\") ||
+            id.includes("@tanstack") ||
+            id.includes("@radix-ui")
+          ) {
+            return "react-vendor";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     strictPort: true,

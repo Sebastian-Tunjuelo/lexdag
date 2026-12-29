@@ -564,6 +564,11 @@ func TestRF2ToRF8_ReposBranchesCommitsKeysAndIsolation(t *testing.T) {
 			"reason": "Intento agente",
 		}, agentPAT, nil, false)
 		assertProblemCode(t, rec, http.StatusForbidden, "AGENT_ACTION_FORBIDDEN")
+		readOnlyPAT := f.createPATViaHTTP(t, editorACookie, orgA.ID.String(), "solo-lectura", "personal", []string{"repo:read"})
+		rec = f.sendJSON(t, http.MethodPost, "/api/v1/orgs/"+orgA.ID.String()+"/keys/"+kpEditor1.KeyID+"/revoke", map[string]string{
+			"reason": "Intento PAT solo lectura",
+		}, readOnlyPAT, nil, false)
+		assertProblemCode(t, rec, http.StatusForbidden, "FORBIDDEN")
 		rec = f.sendJSON(t, http.MethodPost, "/api/v1/orgs/"+orgA.ID.String()+"/keys/"+kpEditor1.KeyID+"/revoke", map[string]string{
 			"reason": "Intento viewer",
 		}, "", viewerACookie, true)
@@ -793,6 +798,49 @@ func TestRF2ToRF8_ReposBranchesCommitsKeysAndIsolation(t *testing.T) {
 		}
 		if agentForbCount < 3 {
 			t.Fatalf("esperaba al menos 3 entradas auth.agent_action_forbidden (keys register + keys revoke + repo archive), obtuve %d", agentForbCount)
+		}
+	})
+
+	t.Run("AUD-17: ListCommits por rama usa CTE recursivo respetando orden DESC y limit en DAG con ramas", func(t *testing.T) {
+		rec := f.sendJSON(t, http.MethodGet, "/api/v1/orgs/"+orgA.ID.String()+"/repos/"+repoAID+"/commits?branch=feat-1&limit=1", nil, "", viewerACookie, false)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /commits?branch=feat-1&limit=1 falló: %d %s", rec.Code, rec.Body.String())
+		}
+		var pageOne struct {
+			Items []repo.CommitSummary `json:"items"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &pageOne); err != nil {
+			t.Fatalf("unmarshal pageOne: %v", err)
+		}
+		if len(pageOne.Items) != 1 {
+			t.Fatalf("esperaba 1 commit con limit=1, obtuve %d", len(pageOne.Items))
+		}
+
+		recAll := f.sendJSON(t, http.MethodGet, "/api/v1/orgs/"+orgA.ID.String()+"/repos/"+repoAID+"/commits?branch=feat-1&limit=50", nil, "", viewerACookie, false)
+		if recAll.Code != http.StatusOK {
+			t.Fatalf("GET /commits?branch=feat-1&limit=50 falló: %d %s", recAll.Code, recAll.Body.String())
+		}
+		var pageAll struct {
+			Items []repo.CommitSummary `json:"items"`
+		}
+		if err := json.Unmarshal(recAll.Body.Bytes(), &pageAll); err != nil {
+			t.Fatalf("unmarshal pageAll: %v", err)
+		}
+		if len(pageAll.Items) < 2 {
+			t.Fatalf("esperaba al menos 2 ancestros en feat-1, obtuve %d", len(pageAll.Items))
+		}
+		if pageOne.Items[0].CommitHash != pageAll.Items[0].CommitHash {
+			t.Fatalf("limit=1 no devolvió el ancestro más reciente: %s vs %s", pageOne.Items[0].CommitHash, pageAll.Items[0].CommitHash)
+		}
+		for i := 1; i < len(pageAll.Items); i++ {
+			prev := pageAll.Items[i-1]
+			cur := pageAll.Items[i]
+			if prev.ServerReceivedAt.Before(cur.ServerReceivedAt) {
+				t.Fatalf("orden no DESC en posición %d: %v antes de %v", i, prev.ServerReceivedAt, cur.ServerReceivedAt)
+			}
+			if prev.ServerReceivedAt.Equal(cur.ServerReceivedAt) && prev.CommitHash > cur.CommitHash {
+				t.Fatalf("desempate hash no ASC en posición %d: %s antes de %s", i, prev.CommitHash, cur.CommitHash)
+			}
 		}
 	})
 }

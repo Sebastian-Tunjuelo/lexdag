@@ -219,7 +219,7 @@ export function TopBar() {
                   data-testid="org-selector"
                   value={selectedOrgId ?? ""}
                   onChange={(e) => handleSelectOrg(e.target.value)}
-                  className="h-8 rounded-md border border-[#8F8677] bg-white px-2.5 text-sm text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
+                  className="h-8 min-w-0 max-w-[220px] truncate whitespace-nowrap rounded-md border border-[#8F8677] bg-white px-2.5 py-0 text-sm leading-normal text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
                 >
                   {memberships.map((m) => (
                     <option key={m.organization_id} value={m.organization_id}>
@@ -254,7 +254,7 @@ export function TopBar() {
               value={selectedRepoId ?? ""}
               onChange={(e) => handleSelectRepo(e.target.value)}
               disabled={reposQuery.isLoading || repos.length === 0}
-              className="h-8 max-w-[240px] rounded-md border border-[#8F8677] bg-white px-2.5 text-sm text-[#1E2028] disabled:bg-[#F3EFE7] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
+              className="h-8 min-w-0 max-w-[220px] truncate whitespace-nowrap rounded-md border border-[#8F8677] bg-white px-2.5 py-0 text-sm leading-normal text-[#1E2028] disabled:bg-[#F3EFE7] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
             >
               {reposQuery.isLoading ? (
                 <option value="">Cargando repositorios…</option>

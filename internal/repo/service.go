@@ -362,30 +362,47 @@ func (s *Service) CreateRepository(ctx context.Context, orgCtx auth.OrgContext, 
 func (s *Service) ListRepositories(ctx context.Context, orgCtx auth.OrgContext, includeArchived bool) ([]RepoSummary, error) {
 	var summaries []RepoSummary
 	err := postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
-		var rows []db.Repository
-		var listErr error
 		if includeArchived {
-			rows, listErr = q.ListAllRepositoriesByOrg(ctx, orgCtx.OrganizationID)
-		} else {
-			rows, listErr = q.ListActiveRepositoriesByOrg(ctx, orgCtx.OrganizationID)
+			rows, listErr := q.ListAllRepositoriesByOrg(ctx, orgCtx.OrganizationID)
+			if listErr != nil {
+				return listErr
+			}
+			summaries = make([]RepoSummary, 0, len(rows))
+			for _, r := range rows {
+				summaries = append(summaries, mapRepoSummary(db.Repository{
+					ID:             r.ID,
+					OrganizationID: r.OrganizationID,
+					Slug:           r.Slug,
+					Name:           r.Name,
+					Description:    r.Description,
+					DefaultBranch:  r.DefaultBranch,
+					CreatedBy:      r.CreatedBy,
+					CreatedAt:      r.CreatedAt,
+					UpdatedAt:      r.UpdatedAt,
+					ArchivedAt:     r.ArchivedAt,
+				}, r.DefaultBranchHeadHash))
+			}
+			return nil
 		}
+
+		rows, listErr := q.ListActiveRepositoriesByOrg(ctx, orgCtx.OrganizationID)
 		if listErr != nil {
 			return listErr
 		}
-
 		summaries = make([]RepoSummary, 0, len(rows))
 		for _, r := range rows {
-			headHash := ""
-			if br, brErr := q.GetBranch(ctx, db.GetBranchParams{
-				OrganizationID: orgCtx.OrganizationID,
-				RepoID:         r.ID,
-				Name:           r.DefaultBranch,
-			}); brErr == nil {
-				headHash = br.HeadCommitHash
-			} else if !errors.Is(postgres.MapError(brErr), postgres.ErrNotFound) {
-				return brErr
-			}
-			summaries = append(summaries, mapRepoSummary(r, headHash))
+			summaries = append(summaries, mapRepoSummary(db.Repository{
+				ID:             r.ID,
+				OrganizationID: r.OrganizationID,
+				Slug:           r.Slug,
+				Name:           r.Name,
+				Description:    r.Description,
+				DefaultBranch:  r.DefaultBranch,
+				CreatedBy:      r.CreatedBy,
+				CreatedAt:      r.CreatedAt,
+				UpdatedAt:      r.UpdatedAt,
+				ArchivedAt:     r.ArchivedAt,
+			}, r.DefaultBranchHeadHash))
 		}
 		return nil
 	})

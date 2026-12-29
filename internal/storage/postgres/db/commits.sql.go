@@ -313,6 +313,97 @@ func (q *Queries) InsertCommitDocument(ctx context.Context, arg InsertCommitDocu
 	return i, err
 }
 
+const listBranchAncestorCommits = `-- name: ListBranchAncestorCommits :many
+WITH RECURSIVE ancestors(commit_hash) AS (
+    SELECT $4::text
+    UNION
+    SELECT p.parent_hash
+    FROM ancestors a
+    INNER JOIN commits c
+      ON c.organization_id = $1
+     AND c.repo_id = $2
+     AND c.commit_hash = a.commit_hash
+    CROSS JOIN LATERAL unnest(c.parent_hashes) AS p(parent_hash)
+)
+SELECT
+    c.organization_id,
+    c.repo_id,
+    c.commit_hash,
+    c.version,
+    c.repo_tree_hash,
+    c.parent_hashes,
+    c.author_id,
+    c.authored_at_rfc3339,
+    c.server_received_at,
+    c.message,
+    c.gate_attestation_hash,
+    c.rules_yaml,
+    c.rules_hash,
+    c.signer_type,
+    c.user_key_id,
+    c.server_key_id,
+    c.signature_hex,
+    c.is_pure_sync
+FROM ancestors a
+INNER JOIN commits c
+  ON c.organization_id = $1
+ AND c.repo_id = $2
+ AND c.commit_hash = a.commit_hash
+ORDER BY c.server_received_at DESC, c.commit_hash ASC
+LIMIT $3
+`
+
+type ListBranchAncestorCommitsParams struct {
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+	LimitCount     int32
+	HeadCommitHash string
+}
+
+func (q *Queries) ListBranchAncestorCommits(ctx context.Context, arg ListBranchAncestorCommitsParams) ([]Commit, error) {
+	rows, err := q.db.Query(ctx, listBranchAncestorCommits,
+		arg.OrganizationID,
+		arg.RepoID,
+		arg.LimitCount,
+		arg.HeadCommitHash,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Commit{}
+	for rows.Next() {
+		var i Commit
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.RepoID,
+			&i.CommitHash,
+			&i.Version,
+			&i.RepoTreeHash,
+			&i.ParentHashes,
+			&i.AuthorID,
+			&i.AuthoredAtRfc3339,
+			&i.ServerReceivedAt,
+			&i.Message,
+			&i.GateAttestationHash,
+			&i.RulesYaml,
+			&i.RulesHash,
+			&i.SignerType,
+			&i.UserKeyID,
+			&i.ServerKeyID,
+			&i.SignatureHex,
+			&i.IsPureSync,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCommitDocumentsByDocKey = `-- name: ListCommitDocumentsByDocKey :many
 SELECT
     commit_hash,

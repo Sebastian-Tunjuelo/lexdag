@@ -71,6 +71,7 @@ func newPRTestFixture(t *testing.T, retryRateMin, retryBurst int) *prTestFixture
 		EnableDocs:         true,
 		MaxEvidenceBytes:   256 << 10,
 		IPRateLimiter:      NewRateLimiter(1000, 1000, nil),
+		PreAuthIPLimiter:   NewRateLimiter(1000, 1000, nil),
 		PrincipalLimiter:   NewRateLimiter(1000, 1000, nil),
 		ParseRateLimiter:   NewRateLimiter(1000, 1000, nil),
 		ChecksRetryLimiter: rl,
@@ -1103,4 +1104,110 @@ func TestRF4_LCAErrorsOverHTTP(t *testing.T) {
 		}, "", ownerCookie, true)
 		assertProblemCode(t, recNew, http.StatusConflict, "MULTIPLE_LCA_DETECTED")
 	})
+}
+
+func TestAUD07_ConcurrentMergeVsReviewAndCitation(t *testing.T) {
+	pf := newPRTestFixture(t, 100, 100)
+	org := pf.createOrg(t, "aud07-org")
+	owner, ownerEmail := pf.createUser(t, "aud07-owner", "OwnerPass123!", true)
+	editor, editorEmail := pf.createUser(t, "aud07-editor", "EditPass123!", true)
+	approver, approverEmail := pf.createUser(t, "aud07-appr", "ApprPass123!", true)
+	pf.addMember(t, org.ID, owner.ID, "owner")
+	pf.addMember(t, org.ID, editor.ID, "editor")
+	pf.addMember(t, org.ID, approver.ID, "approver")
+
+	ownerCookie := pf.login(t, ownerEmail, "OwnerPass123!")
+	editorCookie := pf.login(t, editorEmail, "EditPass123!")
+	approverCookie := pf.login(t, approverEmail, "ApprPass123!")
+
+	repoID, genesis := pf.createRepo(t, org.ID.String(), ownerCookie, "repo-aud07")
+	pf.createBranch(t, org.ID.String(), repoID, editorCookie, "feat-lock", "main")
+	featHead := pf.commitBranch(t, org.ID.String(), repoID, "feat-lock", editorCookie, genesis, "Doc lock", []string{
+		"---\ndoc_key: doc-lock\ntitle: Lock\ndoc_type: nda\n---\n\n## 1. Cláusula {#uno}\n\nContenido inicial.\n",
+	}, nil)
+
+	prRec := pf.doJSON(t, http.MethodPost, "/api/v1/orgs/"+org.ID.String()+"/repos/"+repoID+"/prs", map[string]any{
+		"source_branch": "feat-lock",
+		"title":         "PR lock",
+	}, "", editorCookie, true)
+	if prRec.Code != http.StatusCreated {
+		t.Fatalf("crear PR falló: %d %s", prRec.Code, prRec.Body.String())
+	}
+	var detail pr.PRDetail
+	if err := json.Unmarshal(prRec.Body.Bytes(), &detail); err != nil {
+		t.Fatalf("unmarshal prDetail: %v", err)
+	}
+	ev1 := pf.createClauseEvidence(t, org.ID.String(), repoID, editorCookie, featHead, "doc-lock", "uno", "Ev 1")
+	ev2 := pf.createClauseEvidence(t, org.ID.String(), repoID, editorCookie, featHead, "doc-lock", "uno", "Ev 2")
+	prBase := "/api/v1/orgs/" + org.ID.String() + "/repos/" + repoID + "/prs/" + detail.ID.String()
+	citRec := pf.doJSON(t, http.MethodPost, prBase+"/citations", map[string]any{
+		"target_key":  "doc:doc-lock",
+		"evidence_id": ev1,
+	}, "", editorCookie, true)
+	if citRec.Code != http.StatusCreated {
+		t.Fatalf("añadir cita inicial falló: %d %s", citRec.Code, citRec.Body.String())
+	}
+	revRec := pf.doJSON(t, http.MethodPost, prBase+"/reviews", map[string]any{
+		"commit_hash": featHead,
+		"decision":    "approved",
+	}, "", approverCookie, true)
+	if revRec.Code != http.StatusCreated {
+		t.Fatalf("añadir revisión inicial falló: %d %s", revRec.Code, revRec.Body.String())
+	}
+
+	// Carrera simultánea Merge vs CreateReview vs AddCitation.
+	var (
+		wg        sync.WaitGroup
+		mergeRec  *httptest.ResponseRecorder
+		revCode   int
+		addCode   int
+	)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		mergeRec = pf.doJSON(t, http.MethodPost, prBase+"/merge", map[string]any{}, "", approverCookie, true)
+	}()
+	go func() {
+		defer wg.Done()
+		revCode = pf.doJSON(t, http.MethodPost, prBase+"/reviews", map[string]any{
+			"commit_hash": featHead,
+			"decision":    "approved",
+		}, "", approverCookie, true).Code
+	}()
+	go func() {
+		defer wg.Done()
+		addCode = pf.doJSON(t, http.MethodPost, prBase+"/citations", map[string]any{
+			"target_key":  "doc:doc-lock",
+			"evidence_id": ev2,
+		}, "", editorCookie, true).Code
+	}()
+	wg.Wait()
+
+	if mergeRec.Code != http.StatusOK {
+		if mergeRec.Code == http.StatusConflict && strings.Contains(mergeRec.Body.String(), "NON_FAST_FORWARD") {
+			// CAS esperado si CreateReview/AddCitation confirmó entre la atestación y FOR UPDATE; reintentar.
+			retryRec := pf.doJSON(t, http.MethodPost, prBase+"/merge", map[string]any{}, "", approverCookie, true)
+			if retryRec.Code != http.StatusOK {
+				t.Fatalf("reintento de Merge tras NON_FAST_FORWARD debía devolver 200, obtuve %d (body=%s)", retryRec.Code, retryRec.Body.String())
+			}
+		} else {
+			t.Fatalf("Merge debía completarse con 200 o 409 NON_FAST_FORWARD, obtuve %d (body=%s rev=%d add=%d)", mergeRec.Code, mergeRec.Body.String(), revCode, addCode)
+		}
+	}
+	if revCode != http.StatusCreated && revCode != http.StatusConflict {
+		t.Fatalf("CreateReview concurrente código inesperado: %d", revCode)
+	}
+	if addCode != http.StatusCreated && addCode != http.StatusConflict {
+		t.Fatalf("AddCitation concurrente código inesperado: %d", addCode)
+	}
+
+	// Una vez fusionado, nuevas mutaciones deben rechazarse con 409 CONFLICT por FOR UPDATE.
+	assertProblemCode(t, pf.doJSON(t, http.MethodPost, prBase+"/reviews", map[string]any{
+		"commit_hash": featHead,
+		"decision":    "approved",
+	}, "", approverCookie, true), http.StatusConflict, "CONFLICT")
+	assertProblemCode(t, pf.doJSON(t, http.MethodPost, prBase+"/citations", map[string]any{
+		"target_key":  "doc:doc-lock",
+		"evidence_id": ev2,
+	}, "", editorCookie, true), http.StatusConflict, "CONFLICT")
 }

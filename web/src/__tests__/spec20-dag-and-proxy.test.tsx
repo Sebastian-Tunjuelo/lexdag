@@ -442,9 +442,47 @@ describe("SPEC-20: Grafo Merkle DAG, Cloudflare Pages Functions y manifiestos", 
       mockFetchFail,
     );
     expect(res502.status).toBe(502);
+    expect(res502.headers.get("X-Content-Type-Options")).toBe("nosniff");
     const body502 = await res502.text();
     expect(body502).toContain("SERVICE_UNAVAILABLE");
     expect(body502).not.toContain("ECONNREFUSED");
+
+    // 4b) Timeout del upstream -> 504 GATEWAY_TIMEOUT RFC 9457 con nosniff.
+    const mockFetchTimeout = vi.fn<typeof fetch>(async (_url, init) => {
+      return new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(signal.reason ?? new Error("aborted"));
+          return;
+        }
+        signal?.addEventListener(
+          "abort",
+          () => reject(signal.reason ?? new Error("aborted")),
+          { once: true },
+        );
+      });
+    });
+    const res504 = await proxyApiRequest(
+      new Request("https://lexdag.pages.dev/healthz"),
+      env,
+      mockFetchTimeout,
+      20,
+    );
+    expect(res504.status).toBe(504);
+    expect(res504.headers.get("Content-Type")).toBe("application/problem+json");
+    expect(res504.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const body504 = await res504.text();
+    expect(body504).toContain("GATEWAY_TIMEOUT");
+
+    // 4c) Verifica nosniff en respuestas 503 y 404 emitidas por el proxy.
+    expect(resMissing.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    const resBlocked404 = await proxyApiRequest(
+      new Request("https://lexdag.pages.dev/mcp"),
+      env,
+      mockFetchNever,
+    );
+    expect(resBlocked404.status).toBe(404);
+    expect(resBlocked404.headers.get("X-Content-Type-Options")).toBe("nosniff");
 
     // 5) Respuesta 204 sin cuerpo y limpieza de cabeceras hop-by-hop declaradas en Connection.
     const mockFetch204 = vi.fn<typeof fetch>(async () => {
@@ -492,6 +530,10 @@ describe("SPEC-20: Grafo Merkle DAG, Cloudflare Pages Functions y manifiestos", 
     expect(headers).toContain("X-Content-Type-Options: nosniff");
     expect(headers).toContain("X-Frame-Options: DENY");
     expect(headers).toContain("Referrer-Policy: no-referrer");
+    expect(headers).toContain("Content-Security-Policy:");
+    expect(headers).toContain("default-src 'self'");
+    expect(headers).toContain("frame-ancestors 'none'");
+    expect(headers).toContain("Strict-Transport-Security: max-age=31536000; includeSubDomains");
     expect(headers).toContain("max-age=31536000, immutable");
     expect(headers).toContain("Cache-Control: no-cache");
 
@@ -504,5 +546,60 @@ describe("SPEC-20: Grafo Merkle DAG, Cloudflare Pages Functions y manifiestos", 
     expect(deployDoc).toContain("LEXDAG_API_ORIGIN");
     expect(deployDoc).toContain("LEXDAG_PROXY_SHARED_SECRET");
     expect(deployDoc).toContain("LEXDAG_ALLOWED_ORIGINS");
+  });
+
+  it("AUD-11: cambiar de organizacion purga evidence, commits (DAG) y dag-commits de la organizacion previa", async () => {
+    const ORG_B_ID = "22222222-2222-4222-8222-222222222222";
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const req = input instanceof Request ? input : new Request(input, init);
+      const url = new URL(req.url, "http://localhost:5173");
+      if (url.pathname === "/api/v1/auth/me") {
+        return jsonResponse({
+          user_id: "u-1",
+          display_name: "Ana Multi",
+          auth_method: "session",
+          memberships: [
+            {
+              organization_id: ORG_A_ID,
+              org_slug: "acme",
+              org_name: "Acme Demo",
+              role: "approver",
+            },
+            {
+              organization_id: ORG_B_ID,
+              org_slug: "beta",
+              org_name: "Beta Legal",
+              role: "viewer",
+            },
+          ],
+        });
+      }
+      if (url.pathname.endsWith("/repos")) {
+        return jsonResponse({ items: [] });
+      }
+      return jsonResponse({ status: 404, code: "RESOURCE_NOT_FOUND", detail: url.pathname }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const history = createMemoryHistory({
+      initialEntries: [`/orgs/${ORG_A_ID}/repos`],
+    });
+    const { client: queryClient } = renderWithQuery(<App history={history} />);
+
+    // Precargar caché de la organización A incluyendo claves de evidencias y DAG.
+    const orgASelect = await screen.findByTestId("org-selector");
+    queryClient.setQueryData(["evidence", ORG_A_ID, REPO_1_ID, "all"], [{ id: "ev-a" }]);
+    queryClient.setQueryData(["commits", ORG_A_ID, REPO_1_ID, "dag", "all"], [{ commit_hash: C0_HASH }]);
+    queryClient.setQueryData(["dag-commits", ORG_A_ID, REPO_1_ID, "all"], [{ commit_hash: C0_HASH }]);
+
+    const user = userEvent.setup();
+    await user.selectOptions(orgASelect, ORG_B_ID);
+
+    await waitFor(() => {
+      expect(history.location.pathname).toBe(`/orgs/${ORG_B_ID}/repos`);
+    });
+    expect(queryClient.getQueryData(["evidence", ORG_A_ID, REPO_1_ID, "all"])).toBeUndefined();
+    expect(queryClient.getQueryData(["commits", ORG_A_ID, REPO_1_ID, "dag", "all"])).toBeUndefined();
+    expect(queryClient.getQueryData(["dag-commits", ORG_A_ID, REPO_1_ID, "all"])).toBeUndefined();
   });
 });

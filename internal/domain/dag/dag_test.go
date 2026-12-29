@@ -124,14 +124,14 @@ func TestRF1_ParseTermAndCompareTerms(t *testing.T) {
 			t.Fatalf("esperado -1 sin error, obtenido (%d, %v)", cmp, err)
 		}
 
-		// Catálogo ISO-4217 v1 completo (12 monedas de 2 decimales + 2 de 0 decimales).
-		for _, code := range []string{"USD", "EUR", "GBP", "CAD", "MXN", "COP", "BRL", "CLP", "PEN", "ARS", "CHF", "AUD"} {
+		// Catálogo ISO-4217 v1 completo (11 monedas de 2 decimales + 3 de 0 decimales).
+		for _, code := range []string{"USD", "EUR", "GBP", "CAD", "MXN", "COP", "BRL", "PEN", "ARS", "CHF", "AUD"} {
 			got, err := ParseTerm(clause.RawTerm{Value: "12.34", Unit: code})
 			if err != nil || got.CanonicalValue != "1234" || got.CanonicalUnit != code+":minor" {
 				t.Fatalf("moneda %s (2 dec) falló: %+v, err=%v", code, got, err)
 			}
 		}
-		for _, code := range []string{"JPY", "KRW"} {
+		for _, code := range []string{"CLP", "JPY", "KRW"} {
 			got, err := ParseTerm(clause.RawTerm{Value: "100", Unit: code})
 			if err != nil || got.CanonicalValue != "100" || got.CanonicalUnit != code+":minor" {
 				t.Fatalf("moneda %s (0 dec) falló: %+v, err=%v", code, got, err)

@@ -399,6 +399,9 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			entries := make([]BlameEntry, 0, len(blame.Entries))
 			for _, e := range blame.Entries {
 				e.RawHeading = WrapUntrustedContractData("heading", doc.DocKey, e.ClauseID, e.RawHeading)
+				if e.Message != "" {
+					e.Message = WrapUntrustedContractData("commit_message", doc.DocKey, e.ClauseID, e.Message)
+				}
 				entries = append(entries, e)
 			}
 			out.Blame = entries
@@ -429,12 +432,28 @@ func registerTools(srv *mcp.Server, backend Backend, defaultRepo string) {
 			return toolErrorResult(err), getPRStatusOutput{}, nil
 		}
 
+		prInfo := bundle.PR
+		prInfo.Title = WrapUntrustedContractData("pr_title", prInfo.ID, "", prInfo.Title)
+		if prInfo.Description != "" {
+			prInfo.Description = WrapUntrustedContractData("pr_description", prInfo.ID, "", prInfo.Description)
+		}
+		wrappedCitations := make([]CitationInfo, 0, len(bundle.Citations))
+		for _, c := range bundle.Citations {
+			cc := c
+			if cc.EvidenceTitle != "" {
+				cc.EvidenceTitle = WrapUntrustedContractData("evidence_title", cc.EvidenceID, cc.TargetKey, cc.EvidenceTitle)
+			}
+			if cc.Note != "" {
+				cc.Note = WrapUntrustedContractData("citation_note", cc.PRID, cc.TargetKey, cc.Note)
+			}
+			wrappedCitations = append(wrappedCitations, cc)
+		}
 		wrappedChecks := wrapCheckFindings(bundle.Checks)
 		return nil, getPRStatusOutput{
-			PR:                  bundle.PR,
+			PR:                  prInfo,
 			DiffSummary:         bundle.DiffSummary,
 			Checks:              wrappedChecks,
-			Citations:           bundle.Citations,
+			Citations:           wrappedCitations,
 			Gates:               bundle.Gates,
 			UntrustedDataNotice: UntrustedDataNotice,
 			HITLNotice:          HITLNotice,
@@ -636,6 +655,9 @@ func wrapCheckFindings(checks []CheckInfo) []CheckInfo {
 	out := make([]CheckInfo, 0, len(checks))
 	for _, c := range checks {
 		copied := c
+		if copied.Summary != "" {
+			copied.Summary = WrapUntrustedContractData("check_summary", c.CheckType, "", copied.Summary)
+		}
 		if len(c.Findings) > 0 {
 			findings := make([]CheckFindingInfo, 0, len(c.Findings))
 			for _, f := range c.Findings {

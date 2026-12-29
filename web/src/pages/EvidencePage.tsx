@@ -174,7 +174,7 @@ export function EvidencePage({
                     <th className="px-3 py-2">Tipo</th>
                     <th className="px-3 py-2">SHA-256</th>
                     <th className="px-3 py-2">Referencia / Metadatos</th>
-                    <th className="px-3 py-2">Fecha</th>
+                    <th className="whitespace-nowrap px-3 py-2">Fecha</th>
                     <th className="px-3 py-2">Acción</th>
                   </tr>
                 </thead>
@@ -226,7 +226,7 @@ export function EvidencePage({
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-xs text-[#545863]">
+                        <td className="whitespace-nowrap px-3 py-2.5 text-xs text-[#545863]">
                           {formatDateTime(ev.created_at)}
                         </td>
                         <td className="px-3 py-2.5">

@@ -33,7 +33,7 @@ var iso4217Decimals = map[string]int64{
 	"MXN": 2,
 	"COP": 2,
 	"BRL": 2,
-	"CLP": 2,
+	"CLP": 0,
 	"PEN": 2,
 	"ARS": 2,
 	"CHF": 2,

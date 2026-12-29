@@ -102,7 +102,7 @@ export function DocumentBlamePanel({
           <h2 className="font-serif text-2xl font-semibold text-[#1E2028]">
             {isClauseMode
               ? `Historial estructural de #${clauseId}`
-              : "Atribución por cláusula (Blame)"}
+              : "Atribución por cláusula"}
           </h2>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#545863]">
             La atribución se calcula por identidad semántica{" "}

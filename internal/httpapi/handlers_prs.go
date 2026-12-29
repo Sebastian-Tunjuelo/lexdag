@@ -158,7 +158,13 @@ func humaChecksRetryRateLimit(limiter *RateLimiter) func(huma.Context, func(huma
 		if p, ok := PrincipalFromContext(ctx.Context()); ok {
 			actorKey = principalRateKey(p)
 		}
-		key := "checks-retry:" + ctx.Param("orgId") + ":" + ctx.Param("prId") + ":" + actorKey
+		orgID := "invalid"
+		if orgCtx, ok := OrgContextFromContext(ctx.Context()); ok {
+			orgID = orgCtx.OrganizationID.String()
+		} else if parsed, err := uuid.Parse(ctx.Param("orgId")); err == nil {
+			orgID = parsed.String()
+		}
+		key := "checks-retry:" + orgID + ":" + actorKey
 		allowed, retryAfter := limiter.Allow(key)
 		if !allowed {
 			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))

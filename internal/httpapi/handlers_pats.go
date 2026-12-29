@@ -93,11 +93,10 @@ func (s *Server) registerPATRoutes() {
 		MaxBodyBytes: s.cfg.MaxBodyBytes,
 		Security: []map[string][]string{
 			{"sessionCookie": {}},
-			{"bearerAuth": {}},
 		},
 		Middlewares: huma.Middlewares{
 			HumaRequireAuth(s.authSvc, s.principalLimiter),
-			HumaRequireOrgScope(s.authSvc, ""),
+			HumaRequireOrgScope(s.authSvc, "", WithRequireHumanSession()),
 		},
 	}, func(ctx context.Context, in *listPATsInput) (*listPATsOutput, error) {
 		orgCtx, ok := OrgContextFromContext(ctx)
@@ -123,11 +122,10 @@ func (s *Server) registerPATRoutes() {
 		MaxBodyBytes:  s.cfg.MaxBodyBytes,
 		Security: []map[string][]string{
 			{"sessionCookie": {}},
-			{"bearerAuth": {}},
 		},
 		Middlewares: huma.Middlewares{
 			HumaRequireAuth(s.authSvc, s.principalLimiter),
-			HumaRequireOrgScope(s.authSvc, ""),
+			HumaRequireOrgScope(s.authSvc, "", WithRequireHumanSession()),
 		},
 	}, func(ctx context.Context, in *revokePATInput) (*struct{}, error) {
 		orgCtx, ok := OrgContextFromContext(ctx)

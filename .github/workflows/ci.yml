@@ -91,7 +91,7 @@ jobs:
             -p 9000:9000 \
             -e MINIO_ROOT_USER=lexdag_dev_minio \
             -e MINIO_ROOT_PASSWORD=lexdag_dev_minio_password \
-            pgsty/minio:latest server /data
+            pgsty/minio:latest@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372 server /data
           for i in $(seq 1 30); do
             if curl -sf http://localhost:9000/minio/health/live >/dev/null; then
               exit 0
@@ -108,7 +108,10 @@ jobs:
         run: go tool -modfile tools.mod goose -dir internal/storage/postgres/migrations postgres "$LEXDAG_TEST_MIGRATOR_DSN" up
 
       - name: Pruebas de integración PostgreSQL y MinIO con -race
-        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/ai/... ./internal/rag/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+        run: go test -p 1 -race -v ./internal/storage/postgres/... ./internal/storage/blobs/... ./internal/outbox/... ./internal/ai/... ./internal/rag/... ./internal/auth/... ./internal/repo/... ./internal/evidence/... ./internal/pr/... ./internal/httpapi/... ./internal/mcpserver/... ./internal/cli/... ./internal/seed/... ./cmd/lexdagd/...
+
+      - name: Evaluación comparativa RAG (proveedor fake + umbrales CI)
+        run: LEXDAG_ALLOW_EVAL=true LEXDAG_APP_DSN="$LEXDAG_TEST_APP_DSN" go run ./cmd/lexdagd eval-rag --provider fake --check-thresholds
 
   web:
     name: UI Web (OpenAPI no-drift, typecheck, Vitest y build)
@@ -139,6 +142,16 @@ jobs:
 
       - name: Instalar dependencias (npm ci)
         run: npm --prefix web ci
+
+      - name: Verificar ausencia de drift en schema.d.ts
+        run: |
+          tmp_schema="$(mktemp --suffix=.d.ts)"
+          trap 'rm -f "$tmp_schema"' EXIT
+          npx --prefix web openapi-typescript web/src/lib/api/openapi.json -o "$tmp_schema"
+          diff -u web/src/lib/api/schema.d.ts "$tmp_schema"
+
+      - name: Auditoría de dependencias runtime (npm audit)
+        run: npm --prefix web audit --omit=dev --audit-level=high
 
       - name: Typecheck TypeScript
         run: npm --prefix web run typecheck
@@ -215,7 +228,7 @@ jobs:
             -p 9000:9000 \
             -e MINIO_ROOT_USER=lexdag_dev_minio \
             -e MINIO_ROOT_PASSWORD=lexdag_dev_minio_password \
-            pgsty/minio:latest server /data
+            pgsty/minio:latest@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372 server /data
           for i in $(seq 1 30); do
             if curl -sf http://localhost:9000/minio/health/live >/dev/null; then
               exit 0

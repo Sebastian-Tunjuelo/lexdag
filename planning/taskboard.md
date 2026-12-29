@@ -37,7 +37,7 @@ Ninguna tarea bloqueada.
 
 | ID | Tarea | Fecha |
 | -- | ----- | ----- |
-| DOC-00 | Spike empírico en Go ([`spike/`](../spike/)): 8/8 tests PASS + benchmark 1,000 cláusulas (18.8 ms/op) | 2026-12-19 |
+| DOC-00 | Spike empírico en Go (`spike/`, retirado tras `v1.0`): 8/8 tests PASS + benchmark 1,000 cláusulas (18.8 ms/op) | 2026-12-19 |
 | DOC-01 | Bootstrap SDD + OSS (`LICENSE`, `NOTICE`, `SECURITY.md`, `GLOSSARY.md`, `AGENTS.md`, `.agents/CONTEXT.md`, `docs/ARQUITECTURA.md`, `planning/*`, `lexdag-spec`) | 2026-12-19 |
 | DOC-02 | Redacción de `ADR-0001..0004` en estado `Proposed` respaldados por el Spike | 2026-12-19 |
 | SPEC-00 | Creación de `docs/specs/_template.md` y `docs/specs/README.md` | 2026-12-19 |

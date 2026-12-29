@@ -42,6 +42,7 @@ type WorkerConfig struct {
 	BaseBackoff     time.Duration // por defecto 5s
 	MaxBackoff      time.Duration // por defecto 5m
 	JitterRatio     float64       // [0, 1], por defecto 0.2
+	DisableJitter   bool          // si es true, fuerza jitter a 0 aunque JitterRatio sea 0
 	ShutdownTimeout time.Duration // por defecto 5s
 	Clock           func() time.Time
 	Logger          *slog.Logger
@@ -64,6 +65,11 @@ type WorkerPool struct {
 	timerMu     sync.Mutex
 	wakeupTimer *time.Timer
 	timerGen    uint64
+
+	metricsMu   sync.RWMutex
+	cachedMP    metric.MeterProvider
+	jobsTotal   metric.Int64Counter
+	jobDuration metric.Float64Histogram
 }
 
 // NewWorkerPool valida la configuración y construye un WorkerPool listo para registrar handlers.
@@ -110,11 +116,13 @@ func NewWorkerPool(workerPool *pgxpool.Pool, signer ed25519.PrivateKey, cfg Work
 	if resolved.MaxBackoff < resolved.BaseBackoff {
 		return nil, fmt.Errorf("outbox: MaxBackoff (%s) no puede ser menor que BaseBackoff (%s)", resolved.MaxBackoff, resolved.BaseBackoff)
 	}
-	if resolved.JitterRatio == 0 {
-		resolved.JitterRatio = DefaultJitterRatio
-	}
 	if resolved.JitterRatio < 0 || resolved.JitterRatio > 1 {
 		return nil, fmt.Errorf("outbox: JitterRatio (%.3f) debe estar en [0, 1]", resolved.JitterRatio)
+	}
+	if resolved.DisableJitter {
+		resolved.JitterRatio = 0
+	} else if resolved.JitterRatio == 0 {
+		resolved.JitterRatio = DefaultJitterRatio
 	}
 	if resolved.ShutdownTimeout == 0 {
 		resolved.ShutdownTimeout = DefaultShutdownTimeout
@@ -448,19 +456,48 @@ func (w *WorkerPool) tracer() trace.Tracer {
 	return otel.GetTracerProvider().Tracer(outboxInstrumentationName)
 }
 
-func (w *WorkerPool) recordJobMetric(ctx context.Context, jobType, outcome string, duration time.Duration) {
+func (w *WorkerPool) jobMetrics() (metric.Int64Counter, metric.Float64Histogram) {
 	mp := w.cfg.MeterProvider
 	if mp == nil {
 		mp = otel.GetMeterProvider()
 	}
+	w.metricsMu.RLock()
+	if w.cachedMP == mp {
+		c, h := w.jobsTotal, w.jobDuration
+		w.metricsMu.RUnlock()
+		return c, h
+	}
+	w.metricsMu.RUnlock()
+
+	w.metricsMu.Lock()
+	defer w.metricsMu.Unlock()
+	if w.cachedMP == mp {
+		return w.jobsTotal, w.jobDuration
+	}
 	meter := mp.Meter(outboxInstrumentationName)
-	if c, err := meter.Int64Counter("lexdag_outbox_jobs_total"); err == nil {
+	c, cErr := meter.Int64Counter("lexdag_outbox_jobs_total")
+	h, hErr := meter.Float64Histogram("lexdag_outbox_job_duration_seconds")
+	if cErr != nil {
+		c = nil
+	}
+	if hErr != nil {
+		h = nil
+	}
+	w.cachedMP = mp
+	w.jobsTotal = c
+	w.jobDuration = h
+	return c, h
+}
+
+func (w *WorkerPool) recordJobMetric(ctx context.Context, jobType, outcome string, duration time.Duration) {
+	c, h := w.jobMetrics()
+	if c != nil {
 		c.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("job_type", jobType),
 			attribute.String("outcome", outcome),
 		))
 	}
-	if h, err := meter.Float64Histogram("lexdag_outbox_job_duration_seconds"); err == nil {
+	if h != nil {
 		h.Record(ctx, duration.Seconds(), metric.WithAttributes(
 			attribute.String("job_type", jobType),
 		))

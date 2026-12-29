@@ -146,6 +146,7 @@ func newRAGIntegrationFixture(t *testing.T, detector ai.ContradictionDetector, s
 		EnableDocs:         true,
 		MaxEvidenceBytes:   256 << 10,
 		IPRateLimiter:      NewRateLimiter(1000, 1000, nil),
+		PreAuthIPLimiter:   NewRateLimiter(1000, 1000, nil),
 		PrincipalLimiter:   NewRateLimiter(1000, 1000, nil),
 		ParseRateLimiter:   NewRateLimiter(1000, 1000, nil),
 		ChecksRetryLimiter: NewRateLimiter(1000, 1000, nil),

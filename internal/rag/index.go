@@ -41,14 +41,16 @@ type chunkKey struct {
 	chunkIndex int32
 }
 
+const defaultBulkInsertBatchSize = 200
+
 // EnsureIndexed calcula e inserta únicamente los chunks faltantes (por clave de contenido)
 // sin mantener ninguna transacción PostgreSQL abierta durante las llamadas al proveedor IA.
 func (idx *Indexer) EnsureIndexed(ctx context.Context, pool *pgxpool.Pool, orgID, repoID uuid.UUID, chunks []ClauseChunk) (int, error) {
-	n, _, err := idx.ensureIndexedWithVectors(ctx, pool, orgID, repoID, chunks)
+	n, _, err := idx.ensureIndexedWithVectors(ctx, pool, orgID, repoID, chunks, false)
 	return n, err
 }
 
-func (idx *Indexer) ensureIndexedWithVectors(ctx context.Context, pool *pgxpool.Pool, orgID, repoID uuid.UUID, chunks []ClauseChunk) (int, map[chunkKey][]float32, error) {
+func (idx *Indexer) ensureIndexedWithVectors(ctx context.Context, pool *pgxpool.Pool, orgID, repoID uuid.UUID, chunks []ClauseChunk, loadExistingVectors bool) (int, map[chunkKey][]float32, error) {
 	if pool == nil {
 		return 0, nil, errors.New("rag: pool PostgreSQL nulo")
 	}
@@ -90,10 +92,27 @@ func (idx *Indexer) ensureIndexedWithVectors(ctx context.Context, pool *pgxpool.
 	}
 	taskType := idx.embedder.TaskType()
 
-	// TX corta 1: consultar qué chunks ya existen.
+	// TX corta 1: consultar qué chunks ya existen (y opcionalmente reutilizar chunk_index=0).
 	existing := make(map[chunkKey]bool)
+	cached := make(map[chunkKey][]float32)
+	var existingFirstRows []db.ListExistingEmbeddingsWithFirstChunkRow
 	if err := postgres.WithTenantTx(ctx, pool, orgID, func(txCtx context.Context, q *db.Queries) error {
-		rows, err := q.ListExistingEmbeddingKeys(txCtx, db.ListExistingEmbeddingKeysParams{
+		if loadExistingVectors {
+			rows, qErr := q.ListExistingEmbeddingsWithFirstChunk(txCtx, db.ListExistingEmbeddingsWithFirstChunkParams{
+				OrganizationID: orgID,
+				RepoID:         repoID,
+				Model:          model,
+				Dimensions:     dims,
+				TaskType:       taskType,
+				ClauseHashes:   hashes,
+			})
+			if qErr != nil {
+				return qErr
+			}
+			existingFirstRows = rows
+			return nil
+		}
+		rows, qErr := q.ListExistingEmbeddingKeys(txCtx, db.ListExistingEmbeddingKeysParams{
 			OrganizationID: orgID,
 			RepoID:         repoID,
 			Model:          model,
@@ -101,8 +120,8 @@ func (idx *Indexer) ensureIndexedWithVectors(ctx context.Context, pool *pgxpool.
 			TaskType:       taskType,
 			ClauseHashes:   hashes,
 		})
-		if err != nil {
-			return err
+		if qErr != nil {
+			return qErr
 		}
 		for _, r := range rows {
 			existing[chunkKey{clauseHash: r.ClauseHash, chunkIndex: r.ChunkIndex}] = true
@@ -112,6 +131,22 @@ func (idx *Indexer) ensureIndexedWithVectors(ctx context.Context, pool *pgxpool.
 		return 0, nil, err
 	}
 
+	if loadExistingVectors {
+		for _, r := range existingFirstRows {
+			k := chunkKey{clauseHash: r.ClauseHash, chunkIndex: r.ChunkIndex}
+			existing[k] = true
+			if r.ChunkIndex == 0 && r.EmbeddingText != "" {
+				var v pgvector.Vector
+				if parseErr := v.Parse(r.EmbeddingText); parseErr == nil {
+					vec := v.Slice()
+					if len(vec) == int(dims) {
+						cached[k] = vec
+					}
+				}
+			}
+		}
+	}
+
 	missing := make([]ClauseChunk, 0)
 	for _, k := range keys {
 		if !existing[k] {
@@ -119,7 +154,7 @@ func (idx *Indexer) ensureIndexedWithVectors(ctx context.Context, pool *pgxpool.
 		}
 	}
 	if len(missing) == 0 {
-		return 0, nil, nil
+		return 0, cached, nil
 	}
 
 	// Calcular embeddings FUERA de cualquier transacción SQL.
@@ -143,29 +178,45 @@ func (idx *Indexer) ensureIndexedWithVectors(ctx context.Context, pool *pgxpool.
 		vectors = append(vectors, batchVecs...)
 	}
 
-	// TX corta 2: insertar nuevos chunks con ON CONFLICT DO NOTHING.
+	// Preparar lotes de inserción masiva FUERA de la transacción SQL.
+	ids := make([]string, len(missing))
+	clauseHashes := make([]string, len(missing))
+	chunkIndices := make([]int32, len(missing))
+	chunkTexts := make([]string, len(missing))
+	embeddingTexts := make([]string, len(missing))
+	for i, ch := range missing {
+		normVec, err := ai.L2Normalize(vectors[i], int(dims))
+		if err != nil {
+			return 0, nil, err
+		}
+		cached[chunkKey{clauseHash: ch.ClauseHash, chunkIndex: ch.ChunkIndex}] = normVec
+		ids[i] = uuid.New().String()
+		clauseHashes[i] = ch.ClauseHash
+		chunkIndices[i] = ch.ChunkIndex
+		chunkTexts[i] = ch.ChunkText
+		embeddingTexts[i] = pgvector.NewVector(normVec).String()
+	}
+
+	// TX corta 2: insertar nuevos chunks en lotes con UNNEST + ON CONFLICT DO NOTHING.
 	now := time.Now().UTC()
-	cached := make(map[chunkKey][]float32, len(missing))
 	if err := postgres.WithTenantTx(ctx, pool, orgID, func(txCtx context.Context, q *db.Queries) error {
-		for i, ch := range missing {
-			normVec, err := ai.L2Normalize(vectors[i], int(dims))
-			if err != nil {
-				return err
+		for start := 0; start < len(missing); start += defaultBulkInsertBatchSize {
+			end := start + defaultBulkInsertBatchSize
+			if end > len(missing) {
+				end = len(missing)
 			}
-			cached[chunkKey{clauseHash: ch.ClauseHash, chunkIndex: ch.ChunkIndex}] = normVec
-			vecText := pgvector.NewVector(normVec).String()
-			if err := q.InsertEmbeddingChunk(txCtx, db.InsertEmbeddingChunkParams{
-				ID:             uuid.New(),
+			if err := q.InsertEmbeddingChunksBulk(txCtx, db.InsertEmbeddingChunksBulkParams{
 				OrganizationID: orgID,
 				RepoID:         repoID,
-				ClauseHash:     ch.ClauseHash,
-				ChunkIndex:     ch.ChunkIndex,
 				Model:          model,
 				Dimensions:     dims,
 				TaskType:       taskType,
-				ChunkText:      ch.ChunkText,
-				Embedding:      vecText,
 				CreatedAt:      pgtype.Timestamptz{Time: now, Valid: true},
+				Ids:            ids[start:end],
+				ClauseHashes:   clauseHashes[start:end],
+				ChunkIndices:   chunkIndices[start:end],
+				ChunkTexts:     chunkTexts[start:end],
+				Embeddings:     embeddingTexts[start:end],
 			}); err != nil {
 				return err
 			}

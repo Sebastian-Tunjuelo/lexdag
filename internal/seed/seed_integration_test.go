@@ -100,7 +100,7 @@ func TestRF7_SeedIdempotencyAndCryptoVerification(t *testing.T) {
 	}
 	cfg := Config{
 		DatasetDir:   filepath.Join("..", "..", "datasets", "demo-v02"),
-		SeedPassword: "SeedTestPassword2026!",
+		SeedPassword: "LexdagDemo2026!",
 	}
 
 	t.Run("RF-7: doble ejecucion de seed es idempotente y toda confirmacion, evidencia y auditoria verifica criptograficamente", func(t *testing.T) {

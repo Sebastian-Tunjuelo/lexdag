@@ -96,17 +96,18 @@ func FormatIDs(raw []byte) ([]byte, error) {
 
 		m := atxHeadingLineRe.FindStringSubmatch(line)
 		hashes := m[1]
+		sep := m[2]
 		titlePart := m[3]
-		cleaned := strings.TrimSpace(atxClosingHashRe.ReplaceAllString(titlePart, ""))
+		titleWithoutClosing := strings.TrimRight(atxClosingHashRe.ReplaceAllString(titlePart, ""), " \t")
+		cleaned := strings.TrimSpace(titleWithoutClosing)
 		cleaned = StripOrdinalPrefix(cleaned)
 		baseSlug := slugify(cleaned)
 		id := allocateUniqueID(baseSlug, usedIDs)
 
-		trimmedLine := strings.TrimRight(line, " \t")
-		if trimmedLine == hashes {
+		if strings.Trim(titleWithoutClosing, "# \t") == "" {
 			out[i] = fmt.Sprintf("%s {#%s}", hashes, id)
 		} else {
-			out[i] = fmt.Sprintf("%s {#%s}", trimmedLine, id)
+			out[i] = fmt.Sprintf("%s%s%s {#%s}", hashes, sep, titleWithoutClosing, id)
 		}
 	}
 

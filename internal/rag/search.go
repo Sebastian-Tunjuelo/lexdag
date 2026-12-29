@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -92,6 +93,34 @@ type SearchService struct {
 	embedder ai.Embedder
 	indexer  *Indexer
 	rrfK     int
+
+	metricsMu      sync.RWMutex
+	cachedMP       metric.MeterProvider
+	searchDuration metric.Float64Histogram
+}
+
+func (s *SearchService) searchDurationHistogram() metric.Float64Histogram {
+	mp := otel.GetMeterProvider()
+	s.metricsMu.RLock()
+	if s.cachedMP == mp {
+		h := s.searchDuration
+		s.metricsMu.RUnlock()
+		return h
+	}
+	s.metricsMu.RUnlock()
+
+	s.metricsMu.Lock()
+	defer s.metricsMu.Unlock()
+	if s.cachedMP == mp {
+		return s.searchDuration
+	}
+	h, err := mp.Meter(ragInstrumentationName).Float64Histogram("lexdag_rag_search_duration_seconds")
+	if err != nil {
+		h = nil
+	}
+	s.cachedMP = mp
+	s.searchDuration = h
+	return h
 }
 
 // NewSearchService construye SearchService validando pool y embedder.
@@ -369,7 +398,7 @@ func (s *SearchService) Search(ctx context.Context, orgCtx auth.OrgContext, repo
 			span.SetStatus(codes.Error, "rag.search falló")
 		}
 		span.End()
-		if h, hErr := otel.GetMeterProvider().Meter(ragInstrumentationName).Float64Histogram("lexdag_rag_search_duration_seconds"); hErr == nil {
+		if h := s.searchDurationHistogram(); h != nil {
 			h.Record(ctx, time.Since(startTime).Seconds(), metric.WithAttributes(attribute.String("mode", mode)))
 		}
 	}()

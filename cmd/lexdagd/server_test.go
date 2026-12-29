@@ -64,6 +64,7 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 			"LEXDAG_S3_BUCKET":            "lexdag-evidence-test",
 			"LEXDAG_S3_ACCESS_KEY_ID":     "minio_test_key",
 			"LEXDAG_S3_SECRET_ACCESS_KEY": "minio_test_secret_no_filtrar",
+			"LEXDAG_AI_PROVIDER":          "fake",
 		}
 		getenv := func(m map[string]string) func(string) string {
 			return func(k string) string { return m[k] }
@@ -73,7 +74,7 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LoadConfig válido falló: %v", err)
 		}
-		if cfg.ListenAddr != ":8080" || !cfg.CookieSecure || !cfg.EnableDocs || cfg.Argon2MaxConcurrent != 2 {
+		if cfg.ListenAddr != ":8080" || !cfg.CookieSecure || cfg.EnableDocs || cfg.Argon2MaxConcurrent != 2 {
 			t.Fatalf("defaults inesperados: %+v", cfg)
 		}
 		if cfg.MaxEvidenceBytes != evidence.DefaultMaxEvidenceBytes || cfg.S3.Region != "us-east-1" || !cfg.S3.UsePathStyle || cfg.S3.AutoCreateBucket {
@@ -92,6 +93,7 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 			"LEXDAG_S3_BUCKET",
 			"LEXDAG_S3_ACCESS_KEY_ID",
 			"LEXDAG_S3_SECRET_ACCESS_KEY",
+			"LEXDAG_AI_PROVIDER",
 		} {
 			m := make(map[string]string, len(base))
 			for k, v := range base {
@@ -137,6 +139,12 @@ func TestRF7_LoadConfigAndSigningKey(t *testing.T) {
 				m[k] = v
 			}
 			return m
+		}
+		docsOn := cloneBase()
+		docsOn["LEXDAG_ENABLE_DOCS"] = "true"
+		cfgDocsOn, err := LoadConfig(getenv(docsOn))
+		if err != nil || !cfgDocsOn.EnableDocs {
+			t.Fatalf("LEXDAG_ENABLE_DOCS=true falló: %v (EnableDocs=%v)", err, cfgDocsOn.EnableDocs)
 		}
 		badAI := cloneBase()
 		badAI["LEXDAG_AI_PROVIDER"] = "openai"
@@ -233,6 +241,7 @@ func TestRF7_ServerStartupShutdownAndEnsureServerKey(t *testing.T) {
 				MaxEvidenceBytes:  evidence.DefaultMaxEvidenceBytes,
 				OutboxConcurrency: outbox.DefaultConcurrency,
 				OutboxLeaseTTL:    outbox.DefaultLeaseTTL,
+				AIProvider:        ai.ProviderFake,
 			}, logger, func(addr string) {
 				readyCh <- addr
 			})
@@ -357,6 +366,7 @@ func TestRF5_CloudConfigAndHealthcheck(t *testing.T) {
 			"LEXDAG_S3_BUCKET":            "lexdag-evidence-test",
 			"LEXDAG_S3_ACCESS_KEY_ID":     "minio_test_key",
 			"LEXDAG_S3_SECRET_ACCESS_KEY": "minio_test_secret",
+			"LEXDAG_AI_PROVIDER":          "fake",
 		}
 	}
 	getenv := func(m map[string]string) func(string) string {
@@ -479,8 +489,10 @@ func TestRF6_DeploymentArtifactsValidation(t *testing.T) {
 	t.Run("RF-6: Dockerfile multi-stage distroless nonroot y .dockerignore", func(t *testing.T) {
 		df := read("Dockerfile")
 		for _, want := range []string{
-			"FROM golang:1.27.5-alpine AS builder",
-			"FROM gcr.io/distroless/static-debian12:nonroot AS runtime",
+			"FROM golang:1.27.5-alpine@sha256:",
+			"AS builder",
+			"FROM gcr.io/distroless/static-debian12:nonroot@sha256:",
+			"AS runtime",
 			"CGO_ENABLED=0 GOOS=linux go build",
 			"USER nonroot:nonroot",
 			"EXPOSE 8080",
@@ -494,7 +506,7 @@ func TestRF6_DeploymentArtifactsValidation(t *testing.T) {
 		}
 
 		di := read(".dockerignore")
-		for _, want := range []string{".git", "web/", "spike/", "datasets/", ".env"} {
+		for _, want := range []string{".git", "web/", "datasets/", ".env"} {
 			if !strings.Contains(di, want) {
 				t.Fatalf(".dockerignore debe excluir %q", want)
 			}

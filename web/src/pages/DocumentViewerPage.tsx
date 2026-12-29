@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -41,10 +41,13 @@ import { BranchWorkspaceLayout } from "@/components/BranchWorkspaceLayout";
 import { CopyButton } from "@/components/CopyButton";
 import { CreateBranchDialog } from "@/components/CreateBranchDialog";
 import { DocumentBlamePanel } from "@/components/DocumentBlamePanel";
-import {
-  MarkdownSplitEditor,
-  type MarkdownValidationState,
-} from "@/components/MarkdownSplitEditor";
+import type { MarkdownValidationState } from "@/components/MarkdownSplitEditor";
+
+const MarkdownSplitEditor = lazy(() =>
+  import("@/components/MarkdownSplitEditor").then((m) => ({
+    default: m.MarkdownSplitEditor,
+  })),
+);
 
 interface DocumentViewerPageProps {
   orgId: string;
@@ -445,7 +448,7 @@ export function DocumentViewerPage({
               )}
             >
               <History className="h-3.5 w-3.5" aria-hidden="true" />
-              Atribución (Blame)
+              Atribución
             </button>
             {canWrite && !isProtected ? (
               <button
@@ -565,12 +568,28 @@ export function DocumentViewerPage({
             </Alert>
           ) : null}
 
-          <MarkdownSplitEditor
-            value={draftMarkdown}
-            onChange={setDraftMarkdown}
-            ariaLabel={`Editor Markdown de ${docKey}`}
-            onValidationChange={setValidation}
-          />
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-lg border border-[#C8C0B2] bg-white p-6 space-y-3"
+              >
+                <p className="text-sm text-[#5A5349]">
+                  Cargando editor Markdown…
+                </p>
+                <Skeleton className="h-64 w-full" />
+              </div>
+            }
+          >
+            <MarkdownSplitEditor
+              key={docIdentity}
+              value={draftMarkdown}
+              onChange={setDraftMarkdown}
+              ariaLabel={`Editor Markdown de ${docKey}`}
+              onValidationChange={setValidation}
+            />
+          </Suspense>
 
           <div className="rounded-lg border border-[#C8C0B2] bg-white p-4 space-y-3">
             <Field>
@@ -766,7 +785,7 @@ export function DocumentViewerPage({
                   onClick={() => handleOpenClauseBlame("preambulo")}
                 >
                   <History className="h-3.5 w-3.5" aria-hidden="true" />
-                  Historial / blame
+                  Atribución
                 </Button>
               </div>
 
@@ -863,7 +882,7 @@ export function DocumentViewerPage({
                         onClick={() => handleOpenClauseBlame(clause.id)}
                       >
                         <History className="h-3.5 w-3.5" aria-hidden="true" />
-                        Historial / blame
+                        Atribución
                       </Button>
                     </div>
 

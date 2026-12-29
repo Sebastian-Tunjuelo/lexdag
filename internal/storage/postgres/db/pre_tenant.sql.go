@@ -372,6 +372,44 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	return i, err
 }
 
+const listMembershipsByOrgAndUsers = `-- name: ListMembershipsByOrgAndUsers :many
+SELECT organization_id, user_id, role, created_at, updated_at
+FROM memberships
+WHERE organization_id = $1
+  AND user_id = ANY($2::text[]::uuid[])
+`
+
+type ListMembershipsByOrgAndUsersParams struct {
+	OrganizationID uuid.UUID
+	UserIds        []string
+}
+
+func (q *Queries) ListMembershipsByOrgAndUsers(ctx context.Context, arg ListMembershipsByOrgAndUsersParams) ([]Membership, error) {
+	rows, err := q.db.Query(ctx, listMembershipsByOrgAndUsers, arg.OrganizationID, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Membership{}
+	for rows.Next() {
+		var i Membership
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.UserID,
+			&i.Role,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMembershipsByUser = `-- name: ListMembershipsByUser :many
 SELECT organization_id, user_id, role, created_at, updated_at
 FROM memberships

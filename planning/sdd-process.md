@@ -8,7 +8,7 @@
 
 ## 1. Principio central
 
-**La especificación se escribe, se revisa y se aprueba antes de escribir código de producción.** El código implementa la spec, las pruebas verifican la spec y el taskboard rastrea la spec. La única excepción es un **spike** aislado declarado explícitamente (como [`spike/`](../spike/)).
+**La especificación se escribe, se revisa y se aprueba antes de escribir código de producción.** El código implementa la spec, las pruebas verifican la spec y el taskboard rastrea la spec. La única excepción es un **spike** aislado declarado explícitamente (como el directorio temporal `spike/`, retirado tras `v1.0`).
 
 ## 2. Reglas de tamaño y caja de tiempo
 

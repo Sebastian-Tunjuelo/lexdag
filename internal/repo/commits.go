@@ -875,46 +875,37 @@ func (s *Service) ListCommits(ctx context.Context, orgCtx auth.OrgContext, repoI
 			return postgres.MapError(brErr)
 		}
 
-		// Recorrido de ancestros desde HEAD priorizando server_received_at DESC, commit_hash ASC.
-		visited := make(map[string]bool)
-		queue := []string{br.HeadCommitHash}
-		collected := make([]db.Commit, 0, limit)
-
-		for len(queue) > 0 && len(collected) < limit {
-			h := queue[0]
-			queue = queue[1:]
-			if visited[h] {
-				continue
-			}
-			visited[h] = true
-
-			c, cErr := q.GetCommit(ctx, db.GetCommitParams{
-				OrganizationID: orgCtx.OrganizationID,
-				RepoID:         repoID,
-				CommitHash:     h,
-			})
-			if cErr != nil {
-				return postgres.MapError(cErr)
-			}
-			collected = append(collected, c)
-			for _, p := range c.ParentHashes {
-				if !visited[p] {
-					queue = append(queue, p)
-				}
-			}
-		}
-
-		sort.Slice(collected, func(i, j int) bool {
-			ti := collected[i].ServerReceivedAt.Time
-			tj := collected[j].ServerReceivedAt.Time
-			if !ti.Equal(tj) {
-				return ti.After(tj)
-			}
-			return collected[i].CommitHash < collected[j].CommitHash
+		rows, listErr := q.ListBranchAncestorCommits(ctx, db.ListBranchAncestorCommitsParams{
+			OrganizationID: orgCtx.OrganizationID,
+			RepoID:         repoID,
+			HeadCommitHash: br.HeadCommitHash,
+			LimitCount:     int32(limit), // #nosec G115 -- validado 1..100
 		})
-		items = make([]CommitSummary, 0, len(collected))
-		for _, r := range collected {
-			items = append(items, mapCommitSummary(r))
+		if listErr != nil {
+			return listErr
+		}
+		items = make([]CommitSummary, 0, len(rows))
+		for _, r := range rows {
+			items = append(items, mapCommitSummary(db.Commit{
+				OrganizationID:      r.OrganizationID,
+				RepoID:              r.RepoID,
+				CommitHash:          r.CommitHash,
+				Version:             r.Version,
+				RepoTreeHash:        r.RepoTreeHash,
+				ParentHashes:        r.ParentHashes,
+				AuthorID:            r.AuthorID,
+				AuthoredAtRfc3339:   r.AuthoredAtRfc3339,
+				ServerReceivedAt:    r.ServerReceivedAt,
+				Message:             r.Message,
+				GateAttestationHash: r.GateAttestationHash,
+				RulesYaml:           r.RulesYaml,
+				RulesHash:           r.RulesHash,
+				SignerType:          r.SignerType,
+				UserKeyID:           r.UserKeyID,
+				ServerKeyID:         r.ServerKeyID,
+				SignatureHex:        r.SignatureHex,
+				IsPureSync:          r.IsPureSync,
+			}))
 		}
 		return nil
 	})

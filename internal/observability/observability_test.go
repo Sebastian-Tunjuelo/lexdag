@@ -42,8 +42,8 @@ func TestRF1_SetupNoopAndOTLPAndValidation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Setup no-op falló: %v", err)
 		}
-		if p.Enabled() {
-			t.Fatal("esperaba Enabled()=false sin OTLPEndpoint")
+		if p.enabled {
+			t.Fatal("esperaba enabled=false sin OTLPEndpoint")
 		}
 		if p.LoggerProvider() != nil {
 			t.Fatal("esperaba LoggerProvider()=nil en modo no-op")
@@ -59,8 +59,8 @@ func TestRF1_SetupNoopAndOTLPAndValidation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Setup SDKDisabled=true falló: %v", err)
 		}
-		if p2.Enabled() {
-			t.Fatal("esperaba Enabled()=false con SDKDisabled=true")
+		if p2.enabled {
+			t.Fatal("esperaba enabled=false con SDKDisabled=true")
 		}
 		if err := p2.Shutdown(ctx); err != nil {
 			t.Fatalf("Shutdown SDKDisabled falló: %v", err)
@@ -112,7 +112,7 @@ func TestRF1_SetupNoopAndOTLPAndValidation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Setup OTLP falló: %v", err)
 		}
-		if !p.Enabled() || p.LoggerProvider() == nil {
+		if !p.enabled || p.LoggerProvider() == nil {
 			t.Fatal("esperaba Provider habilitado con LoggerProvider activo")
 		}
 
@@ -290,6 +290,28 @@ func TestRF2_LoggerCorrelationRedactionAndMultiHandler(t *testing.T) {
 		}
 		if !found {
 			t.Fatal("no se encontró el evento esperado en otelslog processor")
+		}
+	})
+
+	t.Run("AUD-05: slog.Default() redacta DSN y password= en mensajes y atributos", func(t *testing.T) {
+		prev := slog.Default()
+		t.Cleanup(func() { slog.SetDefault(prev) })
+
+		var buf bytes.Buffer
+		slog.SetDefault(NewLogger(&buf, slog.LevelInfo, nil))
+		slog.Error("fallo conectando a postgres://lexdag_app:supersecreto@db.neon.tech:5432/lexdag",
+			slog.String("error", "dial failed password=mi_clave_db host=db.neon.tech"),
+			slog.String("dsn", "postgresql://user:otra_clave@localhost:5432/lexdag"),
+			slog.String("password", "tercer_secreto"),
+		)
+		out := buf.String()
+		for _, forbidden := range []string{"supersecreto", "mi_clave_db", "otra_clave", "tercer_secreto"} {
+			if strings.Contains(out, forbidden) {
+				t.Fatalf("slog.Default() filtró secreto %q: %s", forbidden, out)
+			}
+		}
+		if !strings.Contains(out, redactedValue) {
+			t.Fatalf("esperaba marcadores [REDACTED] en salida: %s", out)
 		}
 	})
 }

@@ -72,7 +72,7 @@ func (s *Server) registerMCPRoutes() {
 
 	version := strings.TrimSpace(s.cfg.MCPVersion)
 	if version == "" {
-		version = "0.3.0-dev"
+		version = "1.0.0-dev"
 	}
 
 	backend := mcpserver.NewDirectBackend(s.authSvc, s.repoSvc, s.evidenceSvc, s.prSvc, s.searchSvc)
@@ -92,6 +92,10 @@ func (s *Server) registerMCPRoutes() {
 		DisableLocalhostProtection: false,
 	})
 
-	chain := RequireMCPAgentAuth(s.authSvc)(RateLimitByPrincipal(s.mcpLimiter)(handler))
+	chain := RateLimitByIP(s.mcpPreAuthLimiter, s.cfg.Proxy)(
+		RequireMCPAgentAuth(s.authSvc)(
+			RateLimitByPrincipal(s.mcpLimiter)(handler),
+		),
+	)
 	s.Router.Handle("/mcp", chain)
 }

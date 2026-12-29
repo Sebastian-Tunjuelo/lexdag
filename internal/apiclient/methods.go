@@ -260,8 +260,16 @@ func (c *Client) UploadEvidenceFile(ctx context.Context, orgID, repoID string, r
 	pr, pw := io.Pipe()
 	mw := multipart.NewWriter(pw)
 	contentType := mw.FormDataContentType()
+	done := make(chan struct{})
+
+	// Cerrar pr y esperar la goroutine antes de que defer f.Close() cierre el archivo (orden LIFO).
+	defer func() {
+		_ = pr.Close()
+		<-done
+	}()
 
 	go func() {
+		defer close(done)
 		writeField := func(name, value string) error {
 			if strings.TrimSpace(value) == "" {
 				return nil
@@ -303,7 +311,6 @@ func (c *Client) UploadEvidenceFile(ctx context.Context, orgID, repoID string, r
 	path := fmt.Sprintf("/api/v1/orgs/%s/repos/%s/evidence/files", pathSeg(orgID), pathSeg(repoID))
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.buildURL(path, nil), pr)
 	if err != nil {
-		_ = pr.Close()
 		return EvidenceSummary{}, newLocalError(ErrCodeNetworkError, "no se pudo construir la petición multipart", err)
 	}
 	c.setCommonHeaders(httpReq)

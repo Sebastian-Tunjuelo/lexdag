@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -57,6 +57,15 @@ interface PRDetailViewProps {
   onResetPRSelection: () => void;
 }
 
+const MAX_POLL_FAILURES = 3;
+const MAX_POLL_ATTEMPTS = 20;
+
+function computePollDelayMs(attempts: number): number {
+  if (attempts < 4) return 5000;
+  if (attempts < 10) return 10000;
+  return 20000;
+}
+
 function shouldPollChecks(pr: PRDetail | undefined): boolean {
   if (!pr || pr.status !== "open") return false;
   const checks = pr.checks ?? [];
@@ -108,6 +117,9 @@ export function PRDetailView({
   const [mergeFailedGates, setMergeFailedGates] = useState<GateFailureDetail[]>([]);
   const [mergeConflicts, setMergeConflicts] = useState<TreeConflictDetail[]>([]);
   const [mergeResult, setMergeResult] = useState<MergePRResponse | null>(null);
+  const pollAttemptsRef = useRef(0);
+  const consecutivePollFailuresRef = useRef(0);
+  const [pollPausedReason, setPollPausedReason] = useState<"errors" | "limit" | null>(null);
 
   // Reinicia mensajes transitorios al cambiar de PR.
   useEffect(() => {
@@ -123,13 +135,54 @@ export function PRDetailView({
     setMergeFailedGates([]);
     setMergeConflicts([]);
     setMergeResult(null);
+    pollAttemptsRef.current = 0;
+    consecutivePollFailuresRef.current = 0;
+    setPollPausedReason(null);
   }, [orgId, repoId, prId]);
 
   const prQuery = useQuery({
     queryKey: ["pr-detail", orgId, repoId, prId],
-    queryFn: () => getPR(orgId, repoId, prId),
-    refetchInterval: (query) => (shouldPollChecks(query.state.data) ? 5000 : false),
+    queryFn: async () => {
+      const existing = queryClient.getQueryData<PRDetail>(["pr-detail", orgId, repoId, prId]);
+      if (pollAttemptsRef.current > 0 || shouldPollChecks(existing)) {
+        pollAttemptsRef.current += 1;
+      }
+      try {
+        const res = await getPR(orgId, repoId, prId);
+        consecutivePollFailuresRef.current = 0;
+        return res;
+      } catch (err) {
+        consecutivePollFailuresRef.current += 1;
+        throw err;
+      }
+    },
+    refetchInterval: (query) => {
+      if (!shouldPollChecks(query.state.data)) return false;
+      if (consecutivePollFailuresRef.current >= MAX_POLL_FAILURES) return false;
+      if (pollAttemptsRef.current >= MAX_POLL_ATTEMPTS) return false;
+      return computePollDelayMs(pollAttemptsRef.current);
+    },
   });
+
+  // Reinicia backoff de polling al avanzar el head del PR.
+  const currentHeadHash = prQuery.data?.head_commit_hash;
+  useEffect(() => {
+    pollAttemptsRef.current = 0;
+    consecutivePollFailuresRef.current = 0;
+    setPollPausedReason(null);
+  }, [currentHeadHash]);
+
+  // Refleja si el polling automático se detuvo por errores consecutivos o límite de intentos.
+  useEffect(() => {
+    const hasPending = shouldPollChecks(prQuery.data);
+    let nextReason: "errors" | "limit" | null = null;
+    if (hasPending && consecutivePollFailuresRef.current >= MAX_POLL_FAILURES) {
+      nextReason = "errors";
+    } else if (hasPending && pollAttemptsRef.current >= MAX_POLL_ATTEMPTS) {
+      nextReason = "limit";
+    }
+    setPollPausedReason((prev) => (prev === nextReason ? prev : nextReason));
+  }, [prQuery.data, prQuery.failureCount, prQuery.dataUpdatedAt, prQuery.errorUpdatedAt]);
 
   const diffQuery = useQuery({
     queryKey: ["pr-diff", orgId, repoId, prId, prQuery.data?.head_commit_hash],
@@ -142,10 +195,15 @@ export function PRDetailView({
       queryClient.invalidateQueries({ queryKey: ["pr-detail", orgId, repoId, prId] }),
       queryClient.invalidateQueries({ queryKey: ["pr-diff", orgId, repoId, prId] }),
       queryClient.invalidateQueries({ queryKey: ["prs", orgId, repoId] }),
+      queryClient.invalidateQueries({ queryKey: ["branches", orgId, repoId] }),
+      queryClient.invalidateQueries({ queryKey: ["commits", orgId, repoId] }),
     ]);
   };
 
   const handleRefresh = () => {
+    pollAttemptsRef.current = 0;
+    consecutivePollFailuresRef.current = 0;
+    setPollPausedReason(null);
     void invalidatePR();
   };
 
@@ -272,7 +330,11 @@ export function PRDetailView({
     );
   }
 
-  if (prQuery.isError) {
+  if (
+    prQuery.isError &&
+    (!prQuery.data ||
+      (isApiProblemError(prQuery.error) && prQuery.error.status === 404))
+  ) {
     const err = prQuery.error;
     const is404 = isApiProblemError(err) && err.status === 404;
     return (
@@ -464,13 +526,13 @@ export function PRDetailView({
                               </dd>
                             </div>
                             <div className="rounded bg-[#EAF4EE] p-2">
-                              <dt className="font-semibold text-[#165435]">ours</dt>
+                              <dt className="font-semibold text-[#165435]">Nuestra rama (ours)</dt>
                               <dd className="mt-0.5 whitespace-pre-wrap font-mono break-words">
                                 {c.ours || "—"}
                               </dd>
                             </div>
                             <div className="rounded bg-[#FAEDED] p-2">
-                              <dt className="font-semibold text-[#7D1F1F]">theirs</dt>
+                              <dt className="font-semibold text-[#7D1F1F]">Rama main (theirs)</dt>
                               <dd className="mt-0.5 whitespace-pre-wrap font-mono break-words">
                                 {c.theirs || "—"}
                               </dd>
@@ -499,6 +561,34 @@ export function PRDetailView({
                 ) : null}
               </AlertDescription>
             </div>
+          </div>
+        </Alert>
+      ) : null}
+
+      {pollPausedReason ? (
+        <Alert
+          variant="warning"
+          role="status"
+          data-testid="pr-polling-paused-alert"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <AlertTitle>Actualización automática pausada</AlertTitle>
+              <AlertDescription>
+                {pollPausedReason === "errors"
+                  ? "Se detuvo la consulta periódica de verificaciones tras varios errores consecutivos del servidor."
+                  : "Se alcanzó el límite de intentos automáticos mientras existen verificaciones en curso."}
+              </AlertDescription>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleRefresh}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Actualizar ahora
+            </Button>
           </div>
         </Alert>
       ) : null}

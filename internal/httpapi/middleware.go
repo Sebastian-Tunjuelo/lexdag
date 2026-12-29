@@ -264,24 +264,6 @@ func RequireAuth(authSvc *auth.Service) func(http.Handler) http.Handler {
 	}
 }
 
-// OptionalAuth adjunta Principal al contexto si llegan credenciales; rechaza si llegan credenciales inválidas.
-func OptionalAuth(authSvc *auth.Service) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			p, provided, err := AuthenticateRequest(r, authSvc)
-			if err != nil {
-				WriteProblem(w, MapError(err))
-				return
-			}
-			if provided {
-				setRequestLogActor(r.Context(), p)
-				r = r.WithContext(context.WithValue(r.Context(), ctxKeyPrincipal{}, p))
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
-}
-
 // HumaRequireAuth es el equivalente de RequireAuth como middleware de operación Huma v2.
 func HumaRequireAuth(authSvc *auth.Service, principalLimiter *RateLimiter) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {

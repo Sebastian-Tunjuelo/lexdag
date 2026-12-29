@@ -57,7 +57,11 @@ func (rl *RateLimiter) Allow(key string) (allowed bool, retryAfterSec int) {
 	b, exists := rl.buckets[key]
 	if !exists {
 		if len(rl.buckets) >= rl.maxEntries {
-			// Defensa contra saturación de memoria: si todas siguen activas, rechazar sin crecer ilimitadamente.
+			// Defensa contra saturación: desalojar primero la entrada más antigua no agotada.
+			rl.evictOldestNonExhaustedLocked(now)
+		}
+		if len(rl.buckets) >= rl.maxEntries {
+			// Defensa contra saturación de memoria: si todas siguen activas y agotadas, rechazar sin crecer ilimitadamente.
 			return false, 1
 		}
 		rl.buckets[key] = &bucket{
@@ -95,5 +99,31 @@ func (rl *RateLimiter) evictExpiredLocked(now time.Time) {
 		if now.Sub(b.lastSeen) >= ttl {
 			delete(rl.buckets, k)
 		}
+	}
+}
+
+func (rl *RateLimiter) evictOldestNonExhaustedLocked(now time.Time) {
+	var (
+		victimKey  string
+		victimTime time.Time
+		found      bool
+	)
+	for k, b := range rl.buckets {
+		elapsed := now.Sub(b.lastSeen).Seconds()
+		effective := b.tokens
+		if elapsed > 0 {
+			effective = math.Min(rl.burst, b.tokens+elapsed*rl.ratePerSec)
+		}
+		if effective < 1 {
+			continue
+		}
+		if !found || b.lastSeen.Before(victimTime) {
+			victimKey = k
+			victimTime = b.lastSeen
+			found = true
+		}
+	}
+	if found {
+		delete(rl.buckets, victimKey)
 	}
 }

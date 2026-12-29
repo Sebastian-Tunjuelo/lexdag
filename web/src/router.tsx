@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import {
   Link,
   Outlet,
@@ -25,15 +25,45 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { BranchWorkspaceLayout } from "@/components/BranchWorkspaceLayout";
 import { TopBar } from "@/components/TopBar";
 import { CommitHistoryPage } from "@/pages/CommitHistoryPage";
-import { DagGraphPage } from "@/pages/DagGraphPage";
 import { DocumentViewerPage } from "@/pages/DocumentViewerPage";
 import { EvidencePage } from "@/pages/EvidencePage";
-import { NewDocumentPage } from "@/pages/NewDocumentPage";
-import { PRConflictsPage } from "@/pages/PRConflictsPage";
 import { PRWorkspacePage } from "@/pages/PRWorkspacePage";
 import { ReposIndexPage } from "@/pages/ReposIndexPage";
-import { RulesViewerPage } from "@/pages/RulesViewerPage";
 import { SearchClausesPage } from "@/pages/SearchClausesPage";
+
+const DagGraphPage = lazy(() =>
+  import("@/pages/DagGraphPage").then((m) => ({ default: m.DagGraphPage })),
+);
+const NewDocumentPage = lazy(() =>
+  import("@/pages/NewDocumentPage").then((m) => ({
+    default: m.NewDocumentPage,
+  })),
+);
+const PRConflictsPage = lazy(() =>
+  import("@/pages/PRConflictsPage").then((m) => ({
+    default: m.PRConflictsPage,
+  })),
+);
+const RulesViewerPage = lazy(() =>
+  import("@/pages/RulesViewerPage").then((m) => ({
+    default: m.RulesViewerPage,
+  })),
+);
+
+function RouteLoadingFallback({ label }: { label: string }) {
+  return (
+    <main
+      role="status"
+      aria-live="polite"
+      data-testid="route-loading-fallback"
+      className="mx-auto max-w-5xl px-4 py-10 space-y-4"
+    >
+      <p className="text-sm text-[#5A5349]">{label}</p>
+      <Skeleton className="h-8 w-64" />
+      <Skeleton className="h-64 w-full" />
+    </main>
+  );
+}
 
 function cleanString(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -381,7 +411,11 @@ const newDocumentRoute = createRoute({
   path: "/orgs/$orgId/repos/$repoId/branches/$branch/docs/new",
   component: function NewDocumentRouteComponent() {
     const { orgId, repoId, branch } = newDocumentRoute.useParams();
-    return <NewDocumentPage orgId={orgId} repoId={repoId} branch={branch} />;
+    return (
+      <Suspense fallback={<RouteLoadingFallback label="Cargando editor…" />}>
+        <NewDocumentPage orgId={orgId} repoId={repoId} branch={branch} />
+      </Suspense>
+    );
   },
 });
 
@@ -422,12 +456,14 @@ const rulesViewerRoute = createRoute({
     const { orgId, repoId, branch } = rulesViewerRoute.useParams();
     const { mode } = rulesViewerRoute.useSearch();
     return (
-      <RulesViewerPage
-        orgId={orgId}
-        repoId={repoId}
-        branch={branch}
-        mode={mode ?? "view"}
-      />
+      <Suspense fallback={<RouteLoadingFallback label="Cargando reglas…" />}>
+        <RulesViewerPage
+          orgId={orgId}
+          repoId={repoId}
+          branch={branch}
+          mode={mode ?? "view"}
+        />
+      </Suspense>
     );
   },
 });
@@ -480,12 +516,16 @@ const graphRoute = createRoute({
     const { orgId, repoId } = graphRoute.useParams();
     const { branch, commit } = graphRoute.useSearch();
     return (
-      <DagGraphPage
-        orgId={orgId}
-        repoId={repoId}
-        branch={branch}
-        selectedCommitHash={commit}
-      />
+      <Suspense
+        fallback={<RouteLoadingFallback label="Cargando grafo Merkle DAG…" />}
+      >
+        <DagGraphPage
+          orgId={orgId}
+          repoId={repoId}
+          branch={branch}
+          selectedCommitHash={commit}
+        />
+      </Suspense>
     );
   },
 });
@@ -562,7 +602,20 @@ const prConflictsRoute = createRoute({
   path: "/orgs/$orgId/repos/$repoId/prs/$prId/conflicts",
   component: function PRConflictsRouteComponent() {
     const { orgId, repoId, prId } = prConflictsRoute.useParams();
-    return <PRConflictsPage orgId={orgId} repoId={repoId} prId={prId} />;
+    return (
+      <Suspense
+        fallback={
+          <RouteLoadingFallback label="Cargando resolución de conflictos…" />
+        }
+      >
+        <PRConflictsPage
+          key={`${orgId}:${repoId}:${prId}`}
+          orgId={orgId}
+          repoId={repoId}
+          prId={prId}
+        />
+      </Suspense>
+    );
   },
 });
 

@@ -34,7 +34,11 @@ func (s *stubRAGAnalyzer) Analyze(ctx context.Context, in pr.RAGAnalysisInput) (
 	fn := s.fn
 	s.mu.Unlock()
 	if fn == nil {
-		return pr.NoopRAGAnalyzer{}.Analyze(ctx, in)
+		return pr.RAGAnalysisResult{
+			Status:   pr.CheckStatusPassed,
+			Findings: []pr.CheckFinding{},
+			Summary:  "stub no-op",
+		}, nil
 	}
 	return fn(ctx, in)
 }
@@ -132,6 +136,7 @@ func newOutboxPRTestFixture(t *testing.T, analyzer *stubRAGAnalyzer) (*prTestFix
 		EnableDocs:         true,
 		MaxEvidenceBytes:   256 << 10,
 		IPRateLimiter:      NewRateLimiter(1000, 1000, nil),
+		PreAuthIPLimiter:   NewRateLimiter(1000, 1000, nil),
 		PrincipalLimiter:   NewRateLimiter(1000, 1000, nil),
 		ParseRateLimiter:   NewRateLimiter(1000, 1000, nil),
 		ChecksRetryLimiter: rl,

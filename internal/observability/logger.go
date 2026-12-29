@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -18,19 +19,33 @@ const (
 	truncSuffix    = "...[truncated]"
 )
 
-var sensitiveKeyTokens = []string{
-	"password",
-	"token",
-	"authorization",
-	"cookie",
-	"secret",
-	"signing_key",
-	"api_key",
-	"private_key",
-	"email",
+var (
+	urlCredsRe     = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)([^/\s:@]+:[^/\s@]+@)`)
+	kvSecretRe     = regexp.MustCompile(`(?i)\b(password|passwd|secret|token|api_key)=([^\s&;,]+)`)
+	sensitiveKeyTokens = []string{
+		"password",
+		"token",
+		"authorization",
+		"cookie",
+		"secret",
+		"signing_key",
+		"api_key",
+		"private_key",
+		"email",
+	}
+)
+
+// redactSensitiveText oculta credenciales embebidas en DSNs/URLs y pares clave=valor sensibles.
+func redactSensitiveText(s string) string {
+	if s == "" {
+		return s
+	}
+	s = urlCredsRe.ReplaceAllString(s, "${1}"+redactedValue+"@")
+	s = kvSecretRe.ReplaceAllString(s, "${1}="+redactedValue)
+	return s
 }
 
-// SanitizeAttr redacta claves sensibles y trunca cadenas > 512 bytes respetando UTF-8.
+// SanitizeAttr redacta claves sensibles, secretos embebidos y trunca cadenas > 512 bytes respetando UTF-8.
 func SanitizeAttr(_ []string, a slog.Attr) slog.Attr {
 	if a.Key == "" {
 		return a
@@ -45,9 +60,12 @@ func SanitizeAttr(_ []string, a slog.Attr) slog.Attr {
 	val := a.Value.Resolve()
 	switch val.Kind() {
 	case slog.KindString:
-		s := val.String()
+		s := redactSensitiveText(val.String())
 		if len(s) > maxStringBytes {
 			return slog.String(a.Key, truncateUTF8(s, maxStringBytes))
+		}
+		if s != val.String() {
+			return slog.String(a.Key, s)
 		}
 	case slog.KindGroup:
 		attrs := val.Group()
@@ -89,7 +107,7 @@ func (h *safeHandler) Handle(ctx context.Context, r slog.Record) error {
 	if r.Level < h.level {
 		return nil
 	}
-	nr := slog.NewRecord(r.Time, r.Level, truncateUTF8(r.Message, maxStringBytes), r.PC)
+	nr := slog.NewRecord(r.Time, r.Level, truncateUTF8(redactSensitiveText(r.Message), maxStringBytes), r.PC)
 	r.Attrs(func(a slog.Attr) bool {
 		nr.AddAttrs(SanitizeAttr(nil, a))
 		return true

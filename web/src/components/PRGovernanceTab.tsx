@@ -163,7 +163,7 @@ export function PRGovernanceTab({
               <AlertDescription>
                 Aprobar, solicitar cambios y fusionar en{" "}
                 <code className="font-mono text-xs">main</code> requieren rol{" "}
-                <strong>approver</strong> u <strong>owner</strong> en sesión web
+                <strong>Aprobador</strong> o <strong>Propietario</strong> en sesión web
                 opaca. Tu rol actual es{" "}
                 <strong>{roleLabel(activeRole)}</strong>.
               </AlertDescription>

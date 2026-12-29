@@ -182,11 +182,6 @@ func (p *Provider) ServiceName() string {
 	return p.serviceName
 }
 
-// Enabled indica si la exportación OTLP está activa.
-func (p *Provider) Enabled() bool {
-	return p != nil && p.enabled
-}
-
 // TracerProvider devuelve el TracerProvider activo (o no-op si está desactivado).
 func (p *Provider) TracerProvider() trace.TracerProvider {
 	if p == nil || p.tp == nil {
@@ -211,23 +206,7 @@ func (p *Provider) LoggerProvider() otellog.LoggerProvider {
 	return p.lp
 }
 
-// ForceFlush fuerza el drenado de trazas, métricas y logs pendientes.
-func (p *Provider) ForceFlush(ctx context.Context) error {
-	if p == nil || !p.enabled {
-		return nil
-	}
-	var errs []error
-	if p.sdkTP != nil {
-		errs = append(errs, p.sdkTP.ForceFlush(ctx))
-	}
-	if p.sdkMP != nil {
-		errs = append(errs, p.sdkMP.ForceFlush(ctx))
-	}
-	if p.sdkLP != nil {
-		errs = append(errs, p.sdkLP.ForceFlush(ctx))
-	}
-	return errors.Join(errs...)
-}
+// ForceFlush no se expone públicamente; Shutdown drena trazas, métricas y logs al apagar.
 
 // Shutdown drena y cierra TracerProvider, MeterProvider y LoggerProvider respetando el deadline de ctx.
 func (p *Provider) Shutdown(ctx context.Context) error {

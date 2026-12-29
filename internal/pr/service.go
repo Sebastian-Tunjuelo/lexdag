@@ -189,6 +189,17 @@ func (s *Service) Create(ctx context.Context, orgCtx auth.OrgContext, repoID uui
 		}); err != nil {
 			return postgres.MapError(err)
 		}
+		srcBr, err := q.GetBranch(ctx, db.GetBranchParams{
+			OrganizationID: orgCtx.OrganizationID,
+			RepoID:         repoID,
+			Name:           sourceBranch,
+		})
+		if err != nil {
+			return postgres.MapError(err)
+		}
+		if srcBr.HeadCommitHash != sourceHead {
+			return errNonFastForward("el head de la rama origen cambió concurrentemente")
+		}
 		nextNum, err := q.GetNextPRNumber(ctx, db.GetNextPRNumberParams{
 			OrganizationID: orgCtx.OrganizationID,
 			RepoID:         repoID,
@@ -621,7 +632,7 @@ func (s *Service) AddCitation(ctx context.Context, orgCtx auth.OrgContext, repoI
 	var out CitationSummary
 
 	err := postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
-		prRow, err := q.GetPullRequestByOrgRepoAndID(ctx, db.GetPullRequestByOrgRepoAndIDParams{
+		prRow, err := q.GetPullRequestByOrgRepoAndIDForUpdate(ctx, db.GetPullRequestByOrgRepoAndIDForUpdateParams{
 			OrganizationID: orgCtx.OrganizationID,
 			RepoID:         repoID,
 			ID:             prID,
@@ -740,7 +751,7 @@ func (s *Service) ListCitations(ctx context.Context, orgCtx auth.OrgContext, rep
 func (s *Service) DeleteCitation(ctx context.Context, orgCtx auth.OrgContext, repoID, prID, citationID uuid.UUID) error {
 	now := s.nowUTC()
 	err := postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
-		prRow, err := q.GetPullRequestByOrgRepoAndID(ctx, db.GetPullRequestByOrgRepoAndIDParams{
+		prRow, err := q.GetPullRequestByOrgRepoAndIDForUpdate(ctx, db.GetPullRequestByOrgRepoAndIDForUpdateParams{
 			OrganizationID: orgCtx.OrganizationID,
 			RepoID:         repoID,
 			ID:             prID,
@@ -959,6 +970,22 @@ func (s *Service) CreateReview(ctx context.Context, orgCtx auth.OrgContext, repo
 	var liveRole governance.Role
 
 	err = postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
+		// Bloquear la fila del PR primero (mismo orden que Merge para evitar deadlocks).
+		lockedPR, err := q.GetPullRequestByOrgRepoAndIDForUpdate(ctx, db.GetPullRequestByOrgRepoAndIDForUpdateParams{
+			OrganizationID: orgCtx.OrganizationID,
+			RepoID:         repoID,
+			ID:             prID,
+		})
+		if err != nil {
+			if errors.Is(postgres.MapError(err), postgres.ErrNotFound) {
+				return errNotFound("propuesta de cambio no encontrada")
+			}
+			return err
+		}
+		if lockedPR.Status != StatusOpen {
+			return errConflict("no se pueden registrar revisiones sobre un PR cerrado o fusionado")
+		}
+
 		// Re-verificar rol vivo dentro de TX.
 		m, err := q.GetMembership(ctx, db.GetMembershipParams{
 			OrganizationID: orgCtx.OrganizationID,

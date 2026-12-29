@@ -15,7 +15,7 @@ import (
 
 const (
 	defaultTimeout   = 60 * time.Second
-	defaultUserAgent = "lexdag-cli/0.2"
+	defaultUserAgent = "lexdag-cli/1.0"
 	maxErrorBodySize = 1 << 20 // 1 MiB
 )
 

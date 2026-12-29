@@ -243,7 +243,7 @@ export function SearchClausesPage({
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge variant="info" className="font-mono">
-                            Score {hit.score.toFixed(4)}
+                            Puntaje {hit.score.toFixed(4)}
                           </Badge>
                           {typeof hit.fts_rank === "number" && hit.fts_rank > 0 ? (
                             <Badge variant="neutral" className="font-mono">

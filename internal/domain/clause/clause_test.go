@@ -35,9 +35,9 @@ func assertParseErrCode(t *testing.T, err error, wantCode string) {
 	}
 }
 
-func loadSpikeFixture(t *testing.T, name string) []byte {
+func loadTestFixture(t *testing.T, name string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "spike", "testdata", name))
+	b, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatalf("leer fixture %s: %v", name, err)
 	}
@@ -46,7 +46,7 @@ func loadSpikeFixture(t *testing.T, name string) []byte {
 
 func TestRF1_Normalize(t *testing.T) {
 	t.Run("RF-1: Normalize elimina BOM, convierte CRLF/CR a LF, aplica NFC y recorta espacios finales", func(t *testing.T) {
-		clean := loadSpikeFixture(t, "sla_base.md")
+		clean := loadTestFixture(t, "sla_base.md")
 		cleanNorm := Normalize(clean)
 
 		nfd := norm.NFD.Bytes(cleanNorm)
@@ -260,11 +260,11 @@ Cierre.
 
 func TestRF4_PreambleAndParentBody(t *testing.T) {
 	t.Run("RF-4: Preambulo separado y edicion de hija no altera NormalizedBody del padre", func(t *testing.T) {
-		base, err := ParseDocument(loadSpikeFixture(t, "sla_base.md"))
+		base, err := ParseDocument(loadTestFixture(t, "sla_base.md"))
 		if err != nil {
 			t.Fatalf("parse base: %v", err)
 		}
-		branchB, err := ParseDocument(loadSpikeFixture(t, "sla_branch_b.md"))
+		branchB, err := ParseDocument(loadTestFixture(t, "sla_branch_b.md"))
 		if err != nil {
 			t.Fatalf("parse branchB: %v", err)
 		}
@@ -438,5 +438,56 @@ func TestRF7_FormatIDs(t *testing.T) {
 		// Frontmatter mal delimitado devuelve INVALID_FRONTMATTER.
 		_, errBad := FormatIDs([]byte("---\ndoc_key: demo\n## Sin cierre\n"))
 		assertParseErrCode(t, errBad, ErrCodeInvalidFrontmatter)
+	})
+
+	t.Run("RF-7: FormatIDs elimina hashes ATX de cierre antes de concatenar {#id}", func(t *testing.T) {
+		raw := validFM +
+			"## 1. Objeto ##\n\nTexto uno.\n\n" +
+			"### Confidencialidad ###   \n\nTexto dos.\n\n" +
+			"## ###\n\nTexto tres.\n"
+
+		formatted, err := FormatIDs([]byte(raw))
+		if err != nil {
+			t.Fatalf("FormatIDs falló: %v", err)
+		}
+		out := string(formatted)
+
+		for _, want := range []string{
+			"## 1. Objeto {#objeto}\n",
+			"### Confidencialidad {#confidencialidad}\n",
+			"## {#clausula}\n",
+		} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("salida de FormatIDs no contiene %q:\n%s", want, out)
+			}
+		}
+		for _, forbidden := range []string{"Objeto ## {#", "Confidencialidad ### {#", "## ### {#"} {
+			if strings.Contains(out, forbidden) {
+				t.Fatalf("salida de FormatIDs no debe conservar hashes de cierre %q:\n%s", forbidden, out)
+			}
+		}
+
+		// Idempotencia.
+		twice, err := FormatIDs(formatted)
+		if err != nil {
+			t.Fatalf("segunda llamada FormatIDs falló: %v", err)
+		}
+		if !bytes.Equal(formatted, twice) {
+			t.Fatalf("FormatIDs no es idempotente:\n1ra:\n%s\n2da:\n%s", string(formatted), string(twice))
+		}
+
+		// Round-trip con ParseDocument (excluyendo el encabezado vacío '## {#clausula}').
+		roundTripSrc := validFM + "## 1. Objeto ##\n\nTexto uno.\n\n### Confidencialidad ###   \n\nTexto dos.\n"
+		roundTripFmt, err := FormatIDs([]byte(roundTripSrc))
+		if err != nil {
+			t.Fatalf("FormatIDs round-trip falló: %v", err)
+		}
+		doc, err := ParseDocument(roundTripFmt)
+		if err != nil {
+			t.Fatalf("ParseDocument tras FormatIDs falló: %v\n%s", err, string(roundTripFmt))
+		}
+		if len(doc.Clauses) != 2 || doc.Clauses[0].ID != "objeto" || doc.Clauses[1].ID != "confidencialidad" {
+			t.Fatalf("cláusulas inesperadas tras round-trip: %+v", doc.Clauses)
+		}
 	})
 }

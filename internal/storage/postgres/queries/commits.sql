@@ -90,6 +90,45 @@ WHERE organization_id = $1 AND repo_id = $2
 ORDER BY server_received_at DESC, commit_hash ASC
 LIMIT $3;
 
+-- name: ListBranchAncestorCommits :many
+WITH RECURSIVE ancestors(commit_hash) AS (
+    SELECT sqlc.arg(head_commit_hash)::text
+    UNION
+    SELECT p.parent_hash
+    FROM ancestors a
+    INNER JOIN commits c
+      ON c.organization_id = sqlc.arg(organization_id)
+     AND c.repo_id = sqlc.arg(repo_id)
+     AND c.commit_hash = a.commit_hash
+    CROSS JOIN LATERAL unnest(c.parent_hashes) AS p(parent_hash)
+)
+SELECT
+    c.organization_id,
+    c.repo_id,
+    c.commit_hash,
+    c.version,
+    c.repo_tree_hash,
+    c.parent_hashes,
+    c.author_id,
+    c.authored_at_rfc3339,
+    c.server_received_at,
+    c.message,
+    c.gate_attestation_hash,
+    c.rules_yaml,
+    c.rules_hash,
+    c.signer_type,
+    c.user_key_id,
+    c.server_key_id,
+    c.signature_hex,
+    c.is_pure_sync
+FROM ancestors a
+INNER JOIN commits c
+  ON c.organization_id = sqlc.arg(organization_id)
+ AND c.repo_id = sqlc.arg(repo_id)
+ AND c.commit_hash = a.commit_hash
+ORDER BY c.server_received_at DESC, c.commit_hash ASC
+LIMIT sqlc.arg(limit_count);
+
 -- name: ListCommitGraphByRepo :many
 SELECT
     commit_hash,

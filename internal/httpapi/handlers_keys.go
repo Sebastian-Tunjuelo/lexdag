@@ -125,7 +125,7 @@ func (s *Server) registerKeyRoutes() {
 		},
 		Middlewares: huma.Middlewares{
 			HumaRequireAuth(s.authSvc, s.principalLimiter),
-			HumaRequireOrgScope(s.authSvc, ""),
+			HumaRequireOrgScope(s.authSvc, governance.ScopeRepoWrite),
 		},
 	}, func(ctx context.Context, in *revokeUserKeyInput) (*userKeyOutput, error) {
 		orgCtx, ok := OrgContextFromContext(ctx)

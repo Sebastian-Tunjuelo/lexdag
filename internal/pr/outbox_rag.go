@@ -41,18 +41,6 @@ type RAGAnalyzer interface {
 	Analyze(ctx context.Context, in RAGAnalysisInput) (RAGAnalysisResult, error)
 }
 
-// NoopRAGAnalyzer es la implementación por defecto en SPEC-13 hasta activar SPEC-14.
-type NoopRAGAnalyzer struct{}
-
-// Analyze retorna passed sin hallazgos hasta que SPEC-14 conecte el motor RAG real.
-func (NoopRAGAnalyzer) Analyze(_ context.Context, _ RAGAnalysisInput) (RAGAnalysisResult, error) {
-	return RAGAnalysisResult{
-		Status:   CheckStatusPassed,
-		Findings: []CheckFinding{},
-		Summary:  "análisis RAG en modo no-op (SPEC-13)",
-	}, nil
-}
-
 // PRCheckRAGPayload contiene únicamente UUIDs y hashes SHA-256 hex (sin texto contractual ni PII).
 type PRCheckRAGPayload struct {
 	RepoID           uuid.UUID `json:"repo_id"`

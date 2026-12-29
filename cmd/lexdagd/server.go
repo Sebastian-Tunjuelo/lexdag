@@ -97,6 +97,7 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 	if logger == nil {
 		logger = observability.NewLogger(os.Stderr, cfg.LogLevel, otelProvider)
 	}
+	slog.SetDefault(logger)
 
 	pool, err := postgres.NewPool(ctx, postgres.PoolConfig{
 		DSN:             cfg.AppDSN,
@@ -200,7 +201,7 @@ func Run(ctx context.Context, cfg Config, logger *slog.Logger, onReady func(addr
 	)
 	aiProvider := cfg.AIProvider
 	if aiProvider == "" {
-		aiProvider = ai.ProviderFake
+		return errors.New("lexdagd: LEXDAG_AI_PROVIDER es obligatoria")
 	}
 	switch aiProvider {
 	case ai.ProviderFake:

@@ -977,4 +977,99 @@ describe("SPEC-19: Editor CodeMirror 6, mutaciones editoriales y resolución vis
     await user.click(screen.getByRole("button", { name: /Cargar versión de nuestra rama \(ours\)/i }));
     await waitFor(() => expect(screen.getByText(/Resueltos 2 de 2 archivos/i)).toBeInTheDocument());
   });
+
+  it("AUD-12: reinicia el editor CodeMirror al cambiar de documento en modo edit y limpia el estado de PRConflictsPage al cambiar prId", async () => {
+    const user = userEvent.setup();
+    const PR_2_ID = "99999999-9999-4999-8999-999999999992";
+
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const req =
+        input instanceof Request
+          ? input
+          : new Request(input, { ...init, signal: undefined });
+      const url = new URL(req.url, "http://localhost:5173");
+      if (url.pathname === "/api/v1/auth/me") return jsonResponse(makeMe("editor"));
+      if (url.pathname === `/api/v1/orgs/${ORG_A_ID}/repos`) {
+        return jsonResponse({ items: [makeRepo()] });
+      }
+      if (url.pathname === `/api/v1/orgs/${ORG_A_ID}/repos/${REPO_1_ID}`) {
+        return jsonResponse(makeRepo());
+      }
+      if (url.pathname === `/api/v1/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/branches`) {
+        return jsonResponse({
+          items: [{ name: "feat-sla", head_commit_hash: PREV_HASH, is_protected: false }],
+        });
+      }
+      if (url.pathname.endsWith("/tree")) {
+        return jsonResponse({
+          branch: "feat-sla",
+          is_protected: false,
+          head_commit_hash: PREV_HASH,
+          repo_tree_hash: SHA_1,
+          has_rules: false,
+          documents: [
+            { doc_key: "csa", title: "CSA Base", doc_type: "csa", doc_tree_hash: SHA_1 },
+            { doc_key: "sla", title: "SLA Cloud", doc_type: "sla", doc_tree_hash: SHA_2 },
+          ],
+        });
+      }
+      if (url.pathname.endsWith("/documents/csa")) return jsonResponse(makeDoc("csa"));
+      if (url.pathname.endsWith("/documents/sla")) return jsonResponse(makeDoc("sla"));
+      if (url.pathname === "/api/v1/parse") {
+        const body = (await req.json()) as { markdown?: string };
+        const key = body.markdown?.includes("doc_key: csa") ? "csa" : "sla";
+        return jsonResponse(makeParseResult(key));
+      }
+      if (url.pathname.endsWith(`/prs/${PR_1_ID}`)) return jsonResponse(makePRDetail({ id: PR_1_ID }));
+      if (url.pathname.endsWith(`/prs/${PR_2_ID}`)) return jsonResponse(makePRDetail({ id: PR_2_ID, pr_number: 2 }));
+      if (url.pathname.endsWith("/diff")) {
+        return jsonResponse(
+          makeDiffReport({
+            has_conflicts: true,
+            source_head_hash: HEAD_HASH,
+            target_head_hash: TARGET_HASH,
+            conflicts: [
+              { doc_key: "csa", kind: "modify_modify", target: "objeto", base: "b1", ours: "o1", theirs: "t1" },
+            ],
+          }),
+        );
+      }
+      return jsonResponse({ status: 404, code: "RESOURCE_NOT_FOUND", detail: "no" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // 1. Cambiar de documento en modo edición remonta el editor con el nuevo documento.
+    const editHistory = createMemoryHistory({
+      initialEntries: [`/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/branches/feat-sla/docs/csa?panel=edit`],
+    });
+    const docView = renderWithQuery(<App history={editHistory} />);
+    await screen.findByLabelText(/Editor Markdown de csa/i);
+    act(() => {
+      editHistory.push(`/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/branches/feat-sla/docs/sla?panel=edit`);
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Editor Markdown de sla/i)).toBeInTheDocument();
+    });
+    docView.unmount();
+
+    // 2. Cambiar prId en PRConflictsPage (a través del router real) reinicia el estado local (mensaje y resoluciones).
+    const conflictHistory = createMemoryHistory({
+      initialEntries: [`/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/prs/${PR_1_ID}/conflicts`],
+    });
+    renderWithQuery(<App history={conflictHistory} />);
+    await screen.findByText(/Resueltos 0 de 1 archivos/i);
+    await user.click(screen.getByRole("button", { name: /Cargar versión de nuestra rama \(ours\)/i }));
+    await waitFor(() => expect(screen.getByText(/Resueltos 1 de 1 archivos/i)).toBeInTheDocument());
+    const msgInput = screen.getByLabelText(/Mensaje de confirmación/i);
+    await user.type(msgInput, "Resolver PR 1");
+    expect(msgInput).toHaveValue("Resolver PR 1");
+
+    act(() => {
+      conflictHistory.push(`/orgs/${ORG_A_ID}/repos/${REPO_1_ID}/prs/${PR_2_ID}/conflicts`);
+    });
+    await waitFor(() => {
+      expect(screen.getByText(/Resueltos 0 de 1 archivos/i)).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText(/Mensaje de confirmación/i)).toHaveValue("");
+  });
 });

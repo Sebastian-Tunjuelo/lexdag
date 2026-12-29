@@ -247,21 +247,50 @@ func (q *Queries) GetRepositoryByOrgAndSlug(ctx context.Context, arg GetReposito
 }
 
 const listActiveRepositoriesByOrg = `-- name: ListActiveRepositoriesByOrg :many
-SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
-FROM repositories
-WHERE organization_id = $1 AND archived_at IS NULL
-ORDER BY created_at DESC, id ASC
+SELECT
+    r.id,
+    r.organization_id,
+    r.slug,
+    r.name,
+    r.description,
+    r.default_branch,
+    r.created_by,
+    r.created_at,
+    r.updated_at,
+    r.archived_at,
+    COALESCE(b.head_commit_hash, '')::text AS default_branch_head_hash
+FROM repositories r
+LEFT JOIN branches b
+  ON b.organization_id = r.organization_id
+ AND b.repo_id = r.id
+ AND b.name = r.default_branch
+WHERE r.organization_id = $1 AND r.archived_at IS NULL
+ORDER BY r.created_at DESC, r.id ASC
 `
 
-func (q *Queries) ListActiveRepositoriesByOrg(ctx context.Context, organizationID uuid.UUID) ([]Repository, error) {
+type ListActiveRepositoriesByOrgRow struct {
+	ID                    uuid.UUID
+	OrganizationID        uuid.UUID
+	Slug                  string
+	Name                  string
+	Description           string
+	DefaultBranch         string
+	CreatedBy             uuid.UUID
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+	ArchivedAt            pgtype.Timestamptz
+	DefaultBranchHeadHash string
+}
+
+func (q *Queries) ListActiveRepositoriesByOrg(ctx context.Context, organizationID uuid.UUID) ([]ListActiveRepositoriesByOrgRow, error) {
 	rows, err := q.db.Query(ctx, listActiveRepositoriesByOrg, organizationID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Repository{}
+	items := []ListActiveRepositoriesByOrgRow{}
 	for rows.Next() {
-		var i Repository
+		var i ListActiveRepositoriesByOrgRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
@@ -273,6 +302,7 @@ func (q *Queries) ListActiveRepositoriesByOrg(ctx context.Context, organizationI
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.DefaultBranchHeadHash,
 		); err != nil {
 			return nil, err
 		}
@@ -285,21 +315,50 @@ func (q *Queries) ListActiveRepositoriesByOrg(ctx context.Context, organizationI
 }
 
 const listAllRepositoriesByOrg = `-- name: ListAllRepositoriesByOrg :many
-SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
-FROM repositories
-WHERE organization_id = $1
-ORDER BY created_at DESC, id ASC
+SELECT
+    r.id,
+    r.organization_id,
+    r.slug,
+    r.name,
+    r.description,
+    r.default_branch,
+    r.created_by,
+    r.created_at,
+    r.updated_at,
+    r.archived_at,
+    COALESCE(b.head_commit_hash, '')::text AS default_branch_head_hash
+FROM repositories r
+LEFT JOIN branches b
+  ON b.organization_id = r.organization_id
+ AND b.repo_id = r.id
+ AND b.name = r.default_branch
+WHERE r.organization_id = $1
+ORDER BY r.created_at DESC, r.id ASC
 `
 
-func (q *Queries) ListAllRepositoriesByOrg(ctx context.Context, organizationID uuid.UUID) ([]Repository, error) {
+type ListAllRepositoriesByOrgRow struct {
+	ID                    uuid.UUID
+	OrganizationID        uuid.UUID
+	Slug                  string
+	Name                  string
+	Description           string
+	DefaultBranch         string
+	CreatedBy             uuid.UUID
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+	ArchivedAt            pgtype.Timestamptz
+	DefaultBranchHeadHash string
+}
+
+func (q *Queries) ListAllRepositoriesByOrg(ctx context.Context, organizationID uuid.UUID) ([]ListAllRepositoriesByOrgRow, error) {
 	rows, err := q.db.Query(ctx, listAllRepositoriesByOrg, organizationID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Repository{}
+	items := []ListAllRepositoriesByOrgRow{}
 	for rows.Next() {
-		var i Repository
+		var i ListAllRepositoriesByOrgRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrganizationID,
@@ -311,6 +370,7 @@ func (q *Queries) ListAllRepositoriesByOrg(ctx context.Context, organizationID u
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ArchivedAt,
+			&i.DefaultBranchHeadHash,
 		); err != nil {
 			return nil, err
 		}

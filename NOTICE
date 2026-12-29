@@ -8,8 +8,7 @@ See the LICENSE file in the root directory for the full license text.
 Atribución de datasets demostrativos (CC BY 4.0)
 -------------------------------------------------------------------------------
 
-Los documentos contractuales demostrativos incluidos en `datasets/` y en los
-fixtures de prueba (`spike/testdata/`) son traducciones y adaptaciones al
+Los documentos contractuales demostrativos incluidos en `datasets/` son traducciones y adaptaciones al
 idioma español y al formato Markdown canónico de `lexdag` (encabezados ATX con
 identificadores `{#clause-id}` y frontmatter YAML estructurado) derivadas de:
 

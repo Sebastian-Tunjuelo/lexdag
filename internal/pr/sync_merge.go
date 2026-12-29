@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -28,8 +29,38 @@ import (
 
 const prInstrumentationName = "github.com/Sebastian-Tunjuelo/lexdag/internal/pr"
 
+var (
+	prMetricsMu      sync.RWMutex
+	prCachedMP       metric.MeterProvider
+	prMergesCounter  metric.Int64Counter
+)
+
+func getPRMergesCounter() metric.Int64Counter {
+	mp := otel.GetMeterProvider()
+	prMetricsMu.RLock()
+	if prCachedMP == mp {
+		c := prMergesCounter
+		prMetricsMu.RUnlock()
+		return c
+	}
+	prMetricsMu.RUnlock()
+
+	prMetricsMu.Lock()
+	defer prMetricsMu.Unlock()
+	if prCachedMP == mp {
+		return prMergesCounter
+	}
+	c, err := mp.Meter(prInstrumentationName).Int64Counter("lexdag_pr_merges_total")
+	if err != nil {
+		c = nil
+	}
+	prCachedMP = mp
+	prMergesCounter = c
+	return c
+}
+
 func recordPRMergeOutcome(ctx context.Context, outcome string) {
-	if c, err := otel.GetMeterProvider().Meter(prInstrumentationName).Int64Counter("lexdag_pr_merges_total"); err == nil {
+	if c := getPRMergesCounter(); c != nil {
 		c.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 	}
 }

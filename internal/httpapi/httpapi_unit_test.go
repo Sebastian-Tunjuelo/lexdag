@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -11,6 +12,10 @@ import (
 	"time"
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 )
 
 func TestRF6_CSRFProxyRateLimitAndHardening(t *testing.T) {
@@ -111,6 +116,18 @@ func TestRF6_CSRFProxyRateLimitAndHardening(t *testing.T) {
 		req.Header.Del(ProxySecretHeader)
 		if got := ResolveClientIP(req, cfgNoTrust); got != "10.0.0.5" {
 			t.Fatalf("esperaba 10.0.0.5 de RemoteAddr, obtuve %s", got)
+		}
+
+		// Múltiples cabeceras X-Forwarded-For (AUD-02): no ignorar la cabecera añadida por el proxy.
+		reqMulti := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+		reqMulti.RemoteAddr = "10.0.0.5:4321"
+		reqMulti.Header.Add("X-Forwarded-For", "198.51.100.99")
+		reqMulti.Header.Add("X-Forwarded-For", "203.0.113.42")
+		if got := ResolveClientIP(reqMulti, ProxyConfig{TrustProxyHeaders: true, TrustedHops: 1}); got != "203.0.113.42" {
+			t.Fatalf("con 2 cabeceras XFF y TrustedHops=1 esperaba 203.0.113.42, obtuve %s", got)
+		}
+		if got := ResolveClientIP(reqMulti, ProxyConfig{TrustProxyHeaders: true, TrustedHops: 2}); got != "198.51.100.99" {
+			t.Fatalf("con 2 cabeceras XFF y TrustedHops=2 esperaba 198.51.100.99, obtuve %s", got)
 		}
 	})
 
@@ -284,6 +301,179 @@ func TestRF7_HealthzOpenAPIAndDocs(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("/docs debía responder 404 con EnableDocs=false, obtuve %d", rec.Code)
 		}
+	})
+}
+
+func TestAUD01_AUD04_RateLimitHardening(t *testing.T) {
+	t.Run("AUD-01: variantes de formato UUID comparten bucket y prId no aumenta cardinalidad", func(t *testing.T) {
+		now := time.Date(2026, 12, 28, 5, 0, 0, 0, time.UTC)
+		orgID := uuid.New()
+		actor := auth.Principal{UserID: uuid.New()}
+		variants := []string{
+			orgID.String(),
+			strings.ToUpper(orgID.String()),
+			"urn:uuid:" + orgID.String(),
+			"{" + orgID.String() + "}",
+		}
+
+		searchRL := NewRateLimiter(1, 2, func() time.Time { return now })
+		searchRouter := chi.NewRouter()
+		searchAPI := humachi.New(searchRouter, huma.DefaultConfig("test", "1.0"))
+		huma.Register(searchAPI, huma.Operation{
+			OperationID: "test-search-rl",
+			Method:      http.MethodPost,
+			Path:        "/api/v1/orgs/{orgId}/search",
+			Middlewares: huma.Middlewares{
+				func(ctx huma.Context, next func(huma.Context)) {
+					ctx = huma.WithValue(ctx, ctxKeyPrincipal{}, actor)
+					next(ctx)
+				},
+				humaSearchRateLimit(searchRL),
+			},
+		}, func(_ context.Context, _ *struct{ OrgID string `path:"orgId"` }) (*struct{}, error) {
+			return nil, nil
+		})
+		for i, v := range variants {
+			resp := httptest.NewRecorder()
+			searchRouter.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/api/v1/orgs/"+v+"/search", nil))
+			if i < 2 && resp.Code != http.StatusNoContent {
+				t.Fatalf("search variante %d (%s) debía pasar, obtuve %d", i, v, resp.Code)
+			}
+			if i >= 2 && resp.Code != http.StatusTooManyRequests {
+				t.Fatalf("search variante %d (%s) debía compartir bucket y responder 429, obtuve %d", i, v, resp.Code)
+			}
+		}
+
+		retryRL := NewRateLimiter(1, 2, func() time.Time { return now })
+		retryRouter := chi.NewRouter()
+		retryAPI := humachi.New(retryRouter, huma.DefaultConfig("test", "1.0"))
+		huma.Register(retryAPI, huma.Operation{
+			OperationID: "test-retry-rl",
+			Method:      http.MethodPost,
+			Path:        "/api/v1/orgs/{orgId}/prs/{prId}/checks/retry",
+			Middlewares: huma.Middlewares{
+				func(ctx huma.Context, next func(huma.Context)) {
+					ctx = huma.WithValue(ctx, ctxKeyPrincipal{}, actor)
+					next(ctx)
+				},
+				humaChecksRetryRateLimit(retryRL),
+			},
+		}, func(_ context.Context, _ *struct {
+			OrgID string `path:"orgId"`
+			PRID  string `path:"prId"`
+		}) (*struct{}, error) {
+			return nil, nil
+		})
+		for i := range 3 {
+			prID := uuid.NewString()
+			resp := httptest.NewRecorder()
+			retryRouter.ServeHTTP(resp, httptest.NewRequest(http.MethodPost, "/api/v1/orgs/"+variants[i]+"/prs/"+prID+"/checks/retry", nil))
+			if i < 2 && resp.Code != http.StatusNoContent {
+				t.Fatalf("retry %d debía pasar, obtuve %d", i, resp.Code)
+			}
+			if i == 2 && resp.Code != http.StatusTooManyRequests {
+				t.Fatalf("retry con distintos prId debía compartir bucket y responder 429, obtuve %d", resp.Code)
+			}
+		}
+		// Otra organización sigue teniendo su propio bucket sin verse afectada.
+		otherResp := httptest.NewRecorder()
+		retryRouter.ServeHTTP(otherResp, httptest.NewRequest(http.MethodPost, "/api/v1/orgs/"+uuid.NewString()+"/prs/"+uuid.NewString()+"/checks/retry", nil))
+		if otherResp.Code != http.StatusNoContent {
+			t.Fatalf("otra organización no debía ser bloqueada, obtuve %d", otherResp.Code)
+		}
+	})
+
+	t.Run("AUD-01: RateLimiter desaloja entrada antigua no agotada antes de rechazar", func(t *testing.T) {
+		now := time.Date(2026, 12, 28, 5, 0, 0, 0, time.UTC)
+		rl := NewRateLimiter(60, 2, func() time.Time { return now })
+		rl.maxEntries = 2
+
+		if ok, _ := rl.Allow("k1"); !ok {
+			t.Fatal("k1 debía permitirse")
+		}
+		now = now.Add(time.Second)
+		if ok, _ := rl.Allow("k2"); !ok {
+			t.Fatal("k2 debía permitirse")
+		}
+		// k1 aún tiene >= 1 token efectivo (no agotada) y es más antigua que k2.
+		if ok, _ := rl.Allow("k3"); !ok {
+			t.Fatal("k3 debía permitirse desalojando k1 no agotada")
+		}
+
+		// Si todas están agotadas (< 1 token), falla cerrado.
+		rlFull := NewRateLimiter(1, 1, func() time.Time { return now })
+		rlFull.maxEntries = 2
+		if ok, _ := rlFull.Allow("a"); !ok {
+			t.Fatal("a debía permitirse")
+		}
+		if ok, _ := rlFull.Allow("b"); !ok {
+			t.Fatal("b debía permitirse")
+		}
+		if ok, _ := rlFull.Allow("c"); ok {
+			t.Fatal("c debía rechazarse fail-closed cuando todas las entradas están agotadas")
+		}
+	})
+
+	t.Run("AUD-04: pre-auth IP rate limit bloquea ráfagas en /api/v1/* y /mcp antes de tocar BD", func(t *testing.T) {
+		now := time.Date(2026, 12, 28, 5, 0, 0, 0, time.UTC)
+		srv, err := NewServer(ServerConfig{
+			AllowedOrigins:   []string{"http://localhost:5173"},
+			PreAuthIPLimiter: NewRateLimiter(1, 2, func() time.Time { return now }),
+		}, nil, nil, nil, nil)
+		if err != nil {
+			t.Fatalf("NewServer: %v", err)
+		}
+
+		for i := range 2 {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+			req.RemoteAddr = "192.0.2.55:1000"
+			req.Header.Set("Authorization", "Basic invalid")
+			rec := httptest.NewRecorder()
+			srv.Router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("solicitud %d esperaba 401, obtuve %d", i+1, rec.Code)
+			}
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+		req.RemoteAddr = "192.0.2.55:1000"
+		req.Header.Set("Authorization", "Basic invalid")
+		rec := httptest.NewRecorder()
+		srv.Router.ServeHTTP(rec, req)
+		assertProblemCode(t, rec, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED")
+		if rec.Header().Get("Retry-After") == "" {
+			t.Fatal("esperaba Retry-After en 429 pre-auth")
+		}
+
+		// /healthz no se ve afectado por el pre-auth limiter de /api/v1/*.
+		hRec := httptest.NewRecorder()
+		hReq := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		hReq.RemoteAddr = "192.0.2.55:1000"
+		srv.Router.ServeHTTP(hRec, hReq)
+		if hRec.Code != http.StatusOK {
+			t.Fatalf("/healthz debía seguir respondiendo 200, obtuve %d", hRec.Code)
+		}
+
+		// Cadena /mcp: RateLimitByIP precede a RequireMCPAgentAuth.
+		mcpPreRL := NewRateLimiter(1, 2, func() time.Time { return now })
+		mcpChain := RateLimitByIP(mcpPreRL, ProxyConfig{})(RequireMCPAgentAuth(nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		})))
+		for i := range 2 {
+			mReq := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+			mReq.RemoteAddr = "192.0.2.66:2000"
+			mReq.Header.Set("Authorization", "Basic invalid")
+			mRec := httptest.NewRecorder()
+			mcpChain.ServeHTTP(mRec, mReq)
+			if mRec.Code != http.StatusUnauthorized {
+				t.Fatalf("/mcp solicitud %d esperaba 401, obtuve %d", i+1, mRec.Code)
+			}
+		}
+		mReq := httptest.NewRequest(http.MethodPost, "/mcp", nil)
+		mReq.RemoteAddr = "192.0.2.66:2000"
+		mReq.Header.Set("Authorization", "Basic invalid")
+		mRec := httptest.NewRecorder()
+		mcpChain.ServeHTTP(mRec, mReq)
+		assertProblemCode(t, mRec, http.StatusTooManyRequests, "RATE_LIMIT_EXCEEDED")
 	})
 }
 

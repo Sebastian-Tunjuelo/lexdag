@@ -9,6 +9,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -164,5 +166,45 @@ func TestDownloadEvidenceSHA256Verification(t *testing.T) {
 	}
 	if strings.Contains(le.Error(), "lxd_pat_abc") {
 		t.Fatalf("error filtró el secreto PAT: %q", le.Error())
+	}
+}
+
+type failingRoundTripper struct{ err error }
+
+func (f failingRoundTripper) RoundTrip(_ *http.Request) (*http.Response, error) {
+	return nil, f.err
+}
+
+func TestUploadEvidenceFile_NoRaceOnImmediateTransportError(t *testing.T) {
+	dir := t.TempDir()
+	fp := filepath.Join(dir, "evidencia.txt")
+	if err := os.WriteFile(fp, bytes.Repeat([]byte("A"), 64*1024), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	client, err := New("http://127.0.0.1:1", "lxd_pat_test", Options{})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	client.httpClient = &http.Client{Transport: failingRoundTripper{err: errors.New("boom")}}
+
+	_, err = client.UploadEvidenceFile(context.Background(), "o1", "r1", UploadEvidenceRequest{
+		Kind:     "attachment",
+		Title:    "Prueba race",
+		FilePath: fp,
+	})
+	if err == nil {
+		t.Fatal("esperaba error de transporte")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = client.UploadEvidenceFile(ctx, "o1", "r1", UploadEvidenceRequest{
+		Kind:     "attachment",
+		Title:    "Prueba ctx cancelado",
+		FilePath: fp,
+	})
+	if err == nil {
+		t.Fatal("esperaba error con contexto cancelado")
 	}
 }

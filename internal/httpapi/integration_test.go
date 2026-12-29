@@ -119,6 +119,7 @@ func newIntegrationFixture(t *testing.T) *integrationFixture {
 		CookieSecure:     false,
 		EnableDocs:       true,
 		IPRateLimiter:    NewRateLimiter(1000, 1000, nil),
+		PreAuthIPLimiter: NewRateLimiter(1000, 1000, nil),
 		PrincipalLimiter: NewRateLimiter(1000, 1000, nil),
 		ParseRateLimiter: NewRateLimiter(1000, 1000, nil),
 	}, authSvc, repoSvc, nil, nil)
@@ -386,7 +387,7 @@ func TestRF4_And_RF8_PATLifecycleAgentCeilingAndAuditChain(t *testing.T) {
 			t.Fatalf("GET /pats inválido o filtró secreto: %d %s", rec.Code, rec.Body.String())
 		}
 
-		// 6. POST /pats exige sesión humana: pat_personal -> HUMAN_SESSION_REQUIRED; pat_agent -> AGENT_ACTION_FORBIDDEN.
+		// 6. POST/GET/DELETE /pats exigen sesión humana: pat_personal -> HUMAN_SESSION_REQUIRED; pat_agent -> AGENT_ACTION_FORBIDDEN.
 		rec = f.doJSON(http.MethodPost, "/api/v1/orgs/"+orgA.ID.String()+"/pats", map[string]any{
 			"name": "sub", "kind": "personal", "scopes": []string{"repo:read"},
 		}, nil, createdPersonal.Token, false)
@@ -395,6 +396,18 @@ func TestRF4_And_RF8_PATLifecycleAgentCeilingAndAuditChain(t *testing.T) {
 		rec = f.doJSON(http.MethodPost, "/api/v1/orgs/"+orgA.ID.String()+"/pats", map[string]any{
 			"name": "sub-agt", "kind": "agent", "scopes": []string{"repo:read"},
 		}, nil, createdAgent.Token, false)
+		assertProblemCode(t, rec, http.StatusForbidden, "AGENT_ACTION_FORBIDDEN")
+
+		rec = f.doJSON(http.MethodGet, "/api/v1/orgs/"+orgA.ID.String()+"/pats", nil, nil, createdPersonal.Token, false)
+		assertProblemCode(t, rec, http.StatusForbidden, "HUMAN_SESSION_REQUIRED")
+
+		rec = f.doJSON(http.MethodGet, "/api/v1/orgs/"+orgA.ID.String()+"/pats", nil, nil, createdAgent.Token, false)
+		assertProblemCode(t, rec, http.StatusForbidden, "AGENT_ACTION_FORBIDDEN")
+
+		rec = f.doJSON(http.MethodDelete, "/api/v1/orgs/"+orgA.ID.String()+"/pats/"+createdAgent.PAT.ID.String(), nil, nil, createdPersonal.Token, false)
+		assertProblemCode(t, rec, http.StatusForbidden, "HUMAN_SESSION_REQUIRED")
+
+		rec = f.doJSON(http.MethodDelete, "/api/v1/orgs/"+orgA.ID.String()+"/pats/"+createdAgent.PAT.ID.String(), nil, nil, createdAgent.Token, false)
 		assertProblemCode(t, rec, http.StatusForbidden, "AGENT_ACTION_FORBIDDEN")
 
 		// 7. pat_agent en endpoint que exige admin -> 403 AGENT_ACTION_FORBIDDEN + audit_logs.
@@ -454,8 +467,8 @@ func TestRF4_And_RF8_PATLifecycleAgentCeilingAndAuditChain(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("ListAuditLogsByOrg(orgA): %v", err)
 		}
-		if len(auditRows) != 8 {
-			t.Fatalf("esperaba 8 filas en audit_logs de orgA (incluyendo intento bad-agent, human_session_required y pat corto), obtuve %d", len(auditRows))
+		if len(auditRows) != 12 {
+			t.Fatalf("esperaba 12 filas en audit_logs de orgA (incluyendo intento bad-agent, human_session_required/agent_action_forbidden en POST/GET/DELETE /pats y pat corto), obtuve %d", len(auditRows))
 		}
 		if auditRows[0].Action != "auth.agent_action_forbidden" || auditRows[0].ActorType != "user" || auditRows[0].TokenID != nil {
 			t.Fatalf("primera fila debía registrar bad-agent con actor_type=user y token_id=nil, obtuve action=%s actor_type=%s token_id=%v", auditRows[0].Action, auditRows[0].ActorType, auditRows[0].TokenID)
@@ -470,12 +483,17 @@ func TestRF4_And_RF8_PATLifecycleAgentCeilingAndAuditChain(t *testing.T) {
 		if auditRows[1].Action != "pat.created" || auditRows[2].Action != "pat.created" ||
 			auditRows[3].Action != "auth.human_session_required" || auditRows[3].ActorType != "pat_personal" || auditRows[3].TokenID == nil ||
 			auditRows[4].Action != "auth.agent_action_forbidden" || auditRows[4].ActorType != "pat_agent" || auditRows[4].TokenID == nil ||
-			auditRows[5].Action != "auth.agent_action_forbidden" || auditRows[5].ActorType != "pat_agent" || auditRows[5].TokenID == nil ||
-			auditRows[6].Action != "pat.revoked" || auditRows[7].Action != "pat.created" {
-			t.Fatalf("secuencia de eventos audit_logs inesperada: %+v", []string{
-				auditRows[0].Action, auditRows[1].Action, auditRows[2].Action,
-				auditRows[3].Action, auditRows[4].Action, auditRows[5].Action, auditRows[6].Action, auditRows[7].Action,
-			})
+			auditRows[5].Action != "auth.human_session_required" || auditRows[5].ActorType != "pat_personal" || auditRows[5].TokenID == nil ||
+			auditRows[6].Action != "auth.agent_action_forbidden" || auditRows[6].ActorType != "pat_agent" || auditRows[6].TokenID == nil ||
+			auditRows[7].Action != "auth.human_session_required" || auditRows[7].ActorType != "pat_personal" || auditRows[7].TokenID == nil ||
+			auditRows[8].Action != "auth.agent_action_forbidden" || auditRows[8].ActorType != "pat_agent" || auditRows[8].TokenID == nil ||
+			auditRows[9].Action != "auth.agent_action_forbidden" || auditRows[9].ActorType != "pat_agent" || auditRows[9].TokenID == nil ||
+			auditRows[10].Action != "pat.revoked" || auditRows[11].Action != "pat.created" {
+			got := make([]string, len(auditRows))
+			for i, r := range auditRows {
+				got[i] = r.Action
+			}
+			t.Fatalf("secuencia de eventos audit_logs inesperada: %+v", got)
 		}
 		for _, r := range auditRows {
 			metaStr := string(r.Metadata)

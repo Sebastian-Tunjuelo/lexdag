@@ -84,8 +84,8 @@ func readTemplateResource(ctx context.Context, backend Backend, rawURI string) (
 	if err != nil || u.Scheme != "lexdag" || u.Host != "repos" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, mcp.ResourceNotFoundError(rawURI)
 	}
-	trimmed := strings.TrimPrefix(u.Path, "/")
-	if trimmed == "" || strings.Contains(trimmed, "..") || strings.Contains(trimmed, `\`) {
+	trimmed := strings.TrimPrefix(u.EscapedPath(), "/")
+	if trimmed == "" || strings.Contains(trimmed, `\`) {
 		return nil, mcp.ResourceNotFoundError(rawURI)
 	}
 	parts := strings.Split(trimmed, "/")
@@ -103,7 +103,7 @@ func readTemplateResource(ctx context.Context, backend Backend, rawURI string) (
 		return nil, mcp.ResourceNotFoundError(rawURI)
 	}
 	repoRef, err := url.PathUnescape(parts[0])
-	if err != nil || repoRef == "" || strings.ContainsAny(repoRef, `/\`) {
+	if err != nil || repoRef == "" || repoRef == "." || repoRef == ".." || strings.Contains(repoRef, "..") || strings.ContainsAny(repoRef, `/\`) {
 		return nil, mcp.ResourceNotFoundError(rawURI)
 	}
 	branch, err := url.PathUnescape(parts[2])
@@ -129,6 +129,12 @@ func readTemplateResource(ctx context.Context, backend Backend, rawURI string) (
 				}
 				return nil, err
 			}
+			docs := make([]TreeDocumentMeta, len(tree.Documents))
+			for i, d := range tree.Documents {
+				d.Title = WrapUntrustedContractData("doc_title", d.DocKey, "", d.Title)
+				docs[i] = d
+			}
+			tree.Documents = docs
 			raw, err := json.MarshalIndent(tree, "", "  ")
 			if err != nil {
 				return nil, err

@@ -272,216 +272,218 @@ func (s *Service) GetDocumentBlame(
 		return DocumentBlameReport{}, errValidation(fmt.Sprintf("clause_id inválido: %q", filter.ClauseID))
 	}
 
-	var report DocumentBlameReport
+	var (
+		br       db.Branch
+		metaRows []db.ListCommitsMetaByRepoRow
+		docRows  []db.ListCommitDocumentsByDocKeyRow
+	)
 
+	// Transacción de solo lectura mínima: sin json.Unmarshal ni cálculo de blame con TX abierta.
 	err := postgres.WithTenantTx(ctx, s.pool, orgCtx.OrganizationID, func(ctx context.Context, q *db.Queries) error {
-		br, brErr := q.GetBranch(ctx, db.GetBranchParams{
+		var txErr error
+		br, txErr = q.GetBranch(ctx, db.GetBranchParams{
 			OrganizationID: orgCtx.OrganizationID,
 			RepoID:         repoID,
 			Name:           branch,
 		})
-		if brErr != nil {
-			return postgres.MapError(brErr)
+		if txErr != nil {
+			return postgres.MapError(txErr)
 		}
 
-		metaRows, metaErr := q.ListCommitsMetaByRepo(ctx, db.ListCommitsMetaByRepoParams{
+		metaRows, txErr = q.ListCommitsMetaByRepo(ctx, db.ListCommitsMetaByRepoParams{
 			OrganizationID: orgCtx.OrganizationID,
 			RepoID:         repoID,
 		})
-		if metaErr != nil {
-			return metaErr
-		}
-		metaByHash := make(map[string]db.ListCommitsMetaByRepoRow, len(metaRows))
-		for _, m := range metaRows {
-			metaByHash[m.CommitHash] = m
+		if txErr != nil {
+			return txErr
 		}
 
-		reachable, graphErr := collectReachableAncestors(br.HeadCommitHash, metaByHash)
-		if graphErr != nil {
-			return graphErr
-		}
-		reachableSet := make(map[string]struct{}, len(reachable))
-		for _, h := range reachable {
-			reachableSet[h] = struct{}{}
-		}
-
-		docRows, docErr := q.ListCommitDocumentsByDocKey(ctx, db.ListCommitDocumentsByDocKeyParams{
+		docRows, txErr = q.ListCommitDocumentsByDocKey(ctx, db.ListCommitDocumentsByDocKeyParams{
 			OrganizationID: orgCtx.OrganizationID,
 			RepoID:         repoID,
 			DocKey:         docKey,
 		})
-		if docErr != nil {
-			return docErr
-		}
-
-		docsByCommit := make(map[string]*decodedBlameDoc, len(docRows))
-		for _, dr := range docRows {
-			if _, ok := reachableSet[dr.CommitHash]; !ok {
-				continue
-			}
-			var clauses []ClauseSnapshot
-			if err := json.Unmarshal(dr.ClausesJson, &clauses); err != nil {
-				return fmt.Errorf("repo: error al decodificar clauses_json para blame: %w", err)
-			}
-			byID := make(map[string]ClauseSnapshot, len(clauses))
-			for _, c := range clauses {
-				byID[c.ID] = c
-			}
-			docsByCommit[dr.CommitHash] = &decodedBlameDoc{
-				preambleHash: dr.PreambleHash,
-				clauses:      clauses,
-				clauseByID:   byID,
-			}
-		}
-
-		if clauseID == "" {
-			headDoc, ok := docsByCommit[br.HeadCommitHash]
-			if !ok {
-				return errNotFound("documento no encontrado en HEAD de la rama")
-			}
-
-			entries := make([]ClauseBlameEntry, 0, len(headDoc.clauses)+1)
-			computeOrigin := func(targetID string, headState blameTargetState) ClauseBlameEntry {
-				visited := map[string]bool{br.HeadCommitHash: true}
-				queue := []string{br.HeadCommitHash}
-				var candidates []db.ListCommitsMetaByRepoRow
-
-				for len(queue) > 0 {
-					u := queue[0]
-					queue = queue[1:]
-					uMeta := metaByHash[u]
-
-					hasSameHashParent := false
-					for _, p := range uMeta.ParentHashes {
-						pState := targetStateInDoc(docsByCommit[p], targetID)
-						if pState.exists && pState.hash == headState.hash {
-							hasSameHashParent = true
-							if !visited[p] {
-								visited[p] = true
-								queue = append(queue, p)
-							}
-						}
-					}
-					if !hasSameHashParent {
-						candidates = append(candidates, uMeta)
-					}
-				}
-
-				sort.Slice(candidates, func(i, j int) bool {
-					return commitComesBefore(candidates[i], candidates[j])
-				})
-				origin := candidates[0]
-
-				event := blameEventAdded
-				for _, p := range origin.ParentHashes {
-					if targetStateInDoc(docsByCommit[p], targetID).exists {
-						event = blameEventModified
-						break
-					}
-				}
-				return makeBlameEntry(targetID, event, headState, origin)
-			}
-
-			if headDoc.preambleHash != "" {
-				entries = append(entries, computeOrigin(preambleClauseID, blameTargetState{
-					exists: true,
-					hash:   headDoc.preambleHash,
-				}))
-			}
-			for _, c := range headDoc.clauses {
-				entries = append(entries, computeOrigin(c.ID, blameTargetState{
-					exists:     true,
-					hash:       c.ClauseHash,
-					rawHeading: c.RawHeading,
-					level:      c.Level,
-					parentID:   c.ParentID,
-					position:   c.Position,
-				}))
-			}
-
-			report = DocumentBlameReport{
-				RepoID:         repoID,
-				Branch:         br.Name,
-				HeadCommitHash: br.HeadCommitHash,
-				DocKey:         docKey,
-				Mode:           blameModeDocument,
-				Entries:        entries,
-			}
-			return nil
-		}
-
-		if len(docsByCommit) == 0 {
-			return errNotFound("documento no encontrado en el historial de la rama")
-		}
-
-		isPreamble := clauseID == preambleClauseID
-		everExisted := false
-		for _, h := range reachable {
-			if targetStateInDoc(docsByCommit[h], clauseID).exists {
-				everExisted = true
-				break
-			}
-		}
-		if !everExisted {
-			return errNotFound("cláusula o preámbulo no encontrado en el historial del documento")
-		}
-
-		ordered := make([]db.ListCommitsMetaByRepoRow, 0, len(reachable))
-		for _, h := range reachable {
-			ordered = append(ordered, metaByHash[h])
-		}
-		sort.Slice(ordered, func(i, j int) bool {
-			return commitComesBefore(ordered[i], ordered[j])
-		})
-
-		entries := make([]ClauseBlameEntry, 0, limit)
-		for _, m := range ordered {
-			if len(entries) >= limit {
-				break
-			}
-			cur := targetStateInDoc(docsByCommit[m.CommitHash], clauseID)
-			switch len(m.ParentHashes) {
-			case 0:
-				if cur.exists {
-					entries = append(entries, makeBlameEntry(clauseID, blameEventAdded, cur, m))
-				}
-			case 1:
-				prev := targetStateInDoc(docsByCommit[m.ParentHashes[0]], clauseID)
-				if event, changed := classifyTransition(prev, cur, isPreamble); changed {
-					entries = append(entries, makeBlameEntry(clauseID, event, cur, m))
-				}
-			default:
-				inherited := false
-				for _, p := range m.ParentHashes {
-					pState := targetStateInDoc(docsByCommit[p], clauseID)
-					if statesEqualForHistory(pState, cur, isPreamble) {
-						inherited = true
-						break
-					}
-				}
-				if inherited {
-					continue
-				}
-				prev := targetStateInDoc(docsByCommit[m.ParentHashes[0]], clauseID)
-				if event, changed := classifyTransition(prev, cur, isPreamble); changed {
-					entries = append(entries, makeBlameEntry(clauseID, event, cur, m))
-				}
-			}
-		}
-
-		report = DocumentBlameReport{
-			RepoID:         repoID,
-			Branch:         br.Name,
-			HeadCommitHash: br.HeadCommitHash,
-			DocKey:         docKey,
-			Mode:           blameModeClause,
-			ClauseID:       clauseID,
-			Entries:        entries,
-		}
-		return nil
+		return txErr
 	})
 	if err != nil {
 		return DocumentBlameReport{}, err
 	}
-	return report, nil
+
+	metaByHash := make(map[string]db.ListCommitsMetaByRepoRow, len(metaRows))
+	for _, m := range metaRows {
+		metaByHash[m.CommitHash] = m
+	}
+
+	reachable, graphErr := collectReachableAncestors(br.HeadCommitHash, metaByHash)
+	if graphErr != nil {
+		return DocumentBlameReport{}, graphErr
+	}
+	reachableSet := make(map[string]struct{}, len(reachable))
+	for _, h := range reachable {
+		reachableSet[h] = struct{}{}
+	}
+
+	docsByCommit := make(map[string]*decodedBlameDoc, len(docRows))
+	for _, dr := range docRows {
+		if _, ok := reachableSet[dr.CommitHash]; !ok {
+			continue
+		}
+		var clauses []ClauseSnapshot
+		if err := json.Unmarshal(dr.ClausesJson, &clauses); err != nil {
+			return DocumentBlameReport{}, fmt.Errorf("repo: error al decodificar clauses_json para blame: %w", err)
+		}
+		byID := make(map[string]ClauseSnapshot, len(clauses))
+		for _, c := range clauses {
+			byID[c.ID] = c
+		}
+		docsByCommit[dr.CommitHash] = &decodedBlameDoc{
+			preambleHash: dr.PreambleHash,
+			clauses:      clauses,
+			clauseByID:   byID,
+		}
+	}
+
+	if clauseID == "" {
+		headDoc, ok := docsByCommit[br.HeadCommitHash]
+		if !ok {
+			return DocumentBlameReport{}, errNotFound("documento no encontrado en HEAD de la rama")
+		}
+
+		entries := make([]ClauseBlameEntry, 0, len(headDoc.clauses)+1)
+		computeOrigin := func(targetID string, headState blameTargetState) ClauseBlameEntry {
+			visited := map[string]bool{br.HeadCommitHash: true}
+			queue := []string{br.HeadCommitHash}
+			var candidates []db.ListCommitsMetaByRepoRow
+
+			for len(queue) > 0 {
+				u := queue[0]
+				queue = queue[1:]
+				uMeta := metaByHash[u]
+
+				hasSameHashParent := false
+				for _, p := range uMeta.ParentHashes {
+					pState := targetStateInDoc(docsByCommit[p], targetID)
+					if pState.exists && pState.hash == headState.hash {
+						hasSameHashParent = true
+						if !visited[p] {
+							visited[p] = true
+							queue = append(queue, p)
+						}
+					}
+				}
+				if !hasSameHashParent {
+					candidates = append(candidates, uMeta)
+				}
+			}
+
+			sort.Slice(candidates, func(i, j int) bool {
+				return commitComesBefore(candidates[i], candidates[j])
+			})
+			origin := candidates[0]
+
+			event := blameEventAdded
+			for _, p := range origin.ParentHashes {
+				if targetStateInDoc(docsByCommit[p], targetID).exists {
+					event = blameEventModified
+					break
+				}
+			}
+			return makeBlameEntry(targetID, event, headState, origin)
+		}
+
+		if headDoc.preambleHash != "" {
+			entries = append(entries, computeOrigin(preambleClauseID, blameTargetState{
+				exists: true,
+				hash:   headDoc.preambleHash,
+			}))
+		}
+		for _, c := range headDoc.clauses {
+			entries = append(entries, computeOrigin(c.ID, blameTargetState{
+				exists:     true,
+				hash:       c.ClauseHash,
+				rawHeading: c.RawHeading,
+				level:      c.Level,
+				parentID:   c.ParentID,
+				position:   c.Position,
+			}))
+		}
+
+		return DocumentBlameReport{
+			RepoID:         repoID,
+			Branch:         br.Name,
+			HeadCommitHash: br.HeadCommitHash,
+			DocKey:         docKey,
+			Mode:           blameModeDocument,
+			Entries:        entries,
+		}, nil
+	}
+
+	if len(docsByCommit) == 0 {
+		return DocumentBlameReport{}, errNotFound("documento no encontrado en el historial de la rama")
+	}
+
+	isPreamble := clauseID == preambleClauseID
+	everExisted := false
+	for _, h := range reachable {
+		if targetStateInDoc(docsByCommit[h], clauseID).exists {
+			everExisted = true
+			break
+		}
+	}
+	if !everExisted {
+		return DocumentBlameReport{}, errNotFound("cláusula o preámbulo no encontrado en el historial del documento")
+	}
+
+	ordered := make([]db.ListCommitsMetaByRepoRow, 0, len(reachable))
+	for _, h := range reachable {
+		ordered = append(ordered, metaByHash[h])
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		return commitComesBefore(ordered[i], ordered[j])
+	})
+
+	entries := make([]ClauseBlameEntry, 0, limit)
+	for _, m := range ordered {
+		if len(entries) >= limit {
+			break
+		}
+		cur := targetStateInDoc(docsByCommit[m.CommitHash], clauseID)
+		switch len(m.ParentHashes) {
+		case 0:
+			if cur.exists {
+				entries = append(entries, makeBlameEntry(clauseID, blameEventAdded, cur, m))
+			}
+		case 1:
+			prev := targetStateInDoc(docsByCommit[m.ParentHashes[0]], clauseID)
+			if event, changed := classifyTransition(prev, cur, isPreamble); changed {
+				entries = append(entries, makeBlameEntry(clauseID, event, cur, m))
+			}
+		default:
+			inherited := false
+			for _, p := range m.ParentHashes {
+				pState := targetStateInDoc(docsByCommit[p], clauseID)
+				if statesEqualForHistory(pState, cur, isPreamble) {
+					inherited = true
+					break
+				}
+			}
+			if inherited {
+				continue
+			}
+			prev := targetStateInDoc(docsByCommit[m.ParentHashes[0]], clauseID)
+			if event, changed := classifyTransition(prev, cur, isPreamble); changed {
+				entries = append(entries, makeBlameEntry(clauseID, event, cur, m))
+			}
+		}
+	}
+
+	return DocumentBlameReport{
+		RepoID:         repoID,
+		Branch:         br.Name,
+		HeadCommitHash: br.HeadCommitHash,
+		DocKey:         docKey,
+		Mode:           blameModeClause,
+		ClauseID:       clauseID,
+		Entries:        entries,
+	}, nil
 }

@@ -53,6 +53,12 @@ SELECT organization_id, user_id, role, created_at, updated_at
 FROM memberships
 WHERE organization_id = $1 AND user_id = $2;
 
+-- name: ListMembershipsByOrgAndUsers :many
+SELECT organization_id, user_id, role, created_at, updated_at
+FROM memberships
+WHERE organization_id = sqlc.arg(organization_id)
+  AND user_id = ANY(sqlc.arg(user_ids)::text[]::uuid[]);
+
 -- name: ListMembershipsByUser :many
 SELECT organization_id, user_id, role, created_at, updated_at
 FROM memberships

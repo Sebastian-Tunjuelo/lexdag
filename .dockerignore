@@ -2,7 +2,6 @@
 .github
 .agents
 web/
-spike/
 datasets/
 docs/
 planning/

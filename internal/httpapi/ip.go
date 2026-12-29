@@ -38,7 +38,8 @@ func ResolveClientIP(r *http.Request, cfg ProxyConfig) string {
 	}
 
 	if cfg.TrustProxyHeaders {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if xffValues := r.Header.Values("X-Forwarded-For"); len(xffValues) > 0 {
+			xff := strings.Join(xffValues, ",")
 			parts := strings.Split(xff, ",")
 			hops := cfg.TrustedHops
 			if hops < 1 {

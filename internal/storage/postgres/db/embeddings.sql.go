@@ -72,6 +72,71 @@ func (q *Queries) InsertEmbeddingChunk(ctx context.Context, arg InsertEmbeddingC
 	return err
 }
 
+const insertEmbeddingChunksBulk = `-- name: InsertEmbeddingChunksBulk :exec
+INSERT INTO embeddings (
+    id,
+    organization_id,
+    repo_id,
+    clause_hash,
+    chunk_index,
+    model,
+    dimensions,
+    task_type,
+    chunk_text,
+    embedding,
+    created_at
+)
+SELECT
+    u_id.id::uuid,
+    $1,
+    $2,
+    u_hash.clause_hash::text,
+    u_idx.chunk_index::integer,
+    $3,
+    $4,
+    $5,
+    u_text.chunk_text::text,
+    u_emb.embedding::text::vector(768),
+    $6
+FROM unnest($7::text[]) WITH ORDINALITY AS u_id(id, ord)
+JOIN unnest($8::text[]) WITH ORDINALITY AS u_hash(clause_hash, ord) USING (ord)
+JOIN unnest($9::integer[]) WITH ORDINALITY AS u_idx(chunk_index, ord) USING (ord)
+JOIN unnest($10::text[]) WITH ORDINALITY AS u_text(chunk_text, ord) USING (ord)
+JOIN unnest($11::text[]) WITH ORDINALITY AS u_emb(embedding, ord) USING (ord)
+ON CONFLICT (organization_id, repo_id, clause_hash, chunk_index, model, dimensions, task_type) DO NOTHING
+`
+
+type InsertEmbeddingChunksBulkParams struct {
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+	Model          string
+	Dimensions     int32
+	TaskType       string
+	CreatedAt      pgtype.Timestamptz
+	Ids            []string
+	ClauseHashes   []string
+	ChunkIndices   []int32
+	ChunkTexts     []string
+	Embeddings     []string
+}
+
+func (q *Queries) InsertEmbeddingChunksBulk(ctx context.Context, arg InsertEmbeddingChunksBulkParams) error {
+	_, err := q.db.Exec(ctx, insertEmbeddingChunksBulk,
+		arg.OrganizationID,
+		arg.RepoID,
+		arg.Model,
+		arg.Dimensions,
+		arg.TaskType,
+		arg.CreatedAt,
+		arg.Ids,
+		arg.ClauseHashes,
+		arg.ChunkIndices,
+		arg.ChunkTexts,
+		arg.Embeddings,
+	)
+	return err
+}
+
 const listExistingEmbeddingKeys = `-- name: ListExistingEmbeddingKeys :many
 SELECT clause_hash, chunk_index
 FROM embeddings
@@ -114,6 +179,62 @@ func (q *Queries) ListExistingEmbeddingKeys(ctx context.Context, arg ListExistin
 	for rows.Next() {
 		var i ListExistingEmbeddingKeysRow
 		if err := rows.Scan(&i.ClauseHash, &i.ChunkIndex); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExistingEmbeddingsWithFirstChunk = `-- name: ListExistingEmbeddingsWithFirstChunk :many
+SELECT
+    clause_hash,
+    chunk_index,
+    CASE WHEN chunk_index = 0 THEN embedding::text ELSE '' END::text AS embedding_text
+FROM embeddings
+WHERE organization_id = $1
+  AND repo_id = $2
+  AND model = $3
+  AND dimensions = $4
+  AND task_type = $5
+  AND clause_hash = ANY($6::text[])
+`
+
+type ListExistingEmbeddingsWithFirstChunkParams struct {
+	OrganizationID uuid.UUID
+	RepoID         uuid.UUID
+	Model          string
+	Dimensions     int32
+	TaskType       string
+	ClauseHashes   []string
+}
+
+type ListExistingEmbeddingsWithFirstChunkRow struct {
+	ClauseHash    string
+	ChunkIndex    int32
+	EmbeddingText string
+}
+
+func (q *Queries) ListExistingEmbeddingsWithFirstChunk(ctx context.Context, arg ListExistingEmbeddingsWithFirstChunkParams) ([]ListExistingEmbeddingsWithFirstChunkRow, error) {
+	rows, err := q.db.Query(ctx, listExistingEmbeddingsWithFirstChunk,
+		arg.OrganizationID,
+		arg.RepoID,
+		arg.Model,
+		arg.Dimensions,
+		arg.TaskType,
+		arg.ClauseHashes,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExistingEmbeddingsWithFirstChunkRow{}
+	for rows.Next() {
+		var i ListExistingEmbeddingsWithFirstChunkRow
+		if err := rows.Scan(&i.ClauseHash, &i.ChunkIndex, &i.EmbeddingText); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

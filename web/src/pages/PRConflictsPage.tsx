@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -88,6 +88,19 @@ export function PRConflictsPage({ orgId, repoId, prId }: PRConflictsPageProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isCASConflict, setIsCASConflict] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  // Defensa adicional si el componente se reutiliza sin remontar (p. ej. pruebas sin router).
+  useEffect(() => {
+    setSelectedFile(null);
+    setResolutions({});
+    setLoadingSide(null);
+    setLoadError(null);
+    setMessage("");
+    setMessageError(null);
+    setSubmitError(null);
+    setIsCASConflict(false);
+    setSubmitting(false);
+  }, [orgId, repoId, prId]);
 
   const activeFileKey =
     selectedFile && groupedFiles.some(([k]) => k === selectedFile)

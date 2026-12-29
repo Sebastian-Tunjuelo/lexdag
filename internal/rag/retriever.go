@@ -91,7 +91,7 @@ func (r *SnapshotRetriever) PrepareSnapshot(ctx context.Context, orgID, repoID u
 	var cachedVecs map[chunkKey][]float32
 	if indexVectors && len(snapData.chunks) > 0 {
 		start := time.Now()
-		indexedNew, vecs, err := r.indexer.ensureIndexedWithVectors(ctx, r.pool, orgID, repoID, snapData.chunks)
+		indexedNew, vecs, err := r.indexer.ensureIndexedWithVectors(ctx, r.pool, orgID, repoID, snapData.chunks, true)
 		if err != nil {
 			return nil, stats, err
 		}

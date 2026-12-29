@@ -89,6 +89,7 @@ func newEvidenceFixture(t *testing.T, maxBytes int64, forceMemory bool) *evidenc
 		EnableDocs:       true,
 		MaxEvidenceBytes: maxBytes,
 		IPRateLimiter:    NewRateLimiter(1000, 1000, nil),
+		PreAuthIPLimiter: NewRateLimiter(1000, 1000, nil),
 		PrincipalLimiter: NewRateLimiter(1000, 1000, nil),
 		ParseRateLimiter: NewRateLimiter(1000, 1000, nil),
 	}, f.authSvc, f.repoSvc, evSvc, nil)

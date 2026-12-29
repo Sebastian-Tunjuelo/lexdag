@@ -14,7 +14,7 @@ const (
 	// DefaultServiceName es el nombre por defecto en el Resource OpenTelemetry.
 	DefaultServiceName = "lexdagd"
 	// DefaultServiceVersion es la versión por defecto cuando no se inyecta vía -ldflags.
-	DefaultServiceVersion = "0.4.0-dev"
+	DefaultServiceVersion = "1.0.0-dev"
 	// DefaultMetricExportInterval es el intervalo por defecto del PeriodicReader.
 	DefaultMetricExportInterval = 30 * time.Second
 	// MinMetricExportInterval es el límite inferior permitido para PeriodicReader.
@@ -32,7 +32,7 @@ const (
 // Config parametriza la inicialización de OpenTelemetry y el nivel de log estructurado.
 type Config struct {
 	ServiceName          string        // default "lexdagd" (OTEL_SERVICE_NAME)
-	ServiceVersion       string        // inyectado por -ldflags o default "0.4.0-dev"
+	ServiceVersion       string        // inyectado por -ldflags o default "1.0.0-dev"
 	Environment          string        // deployment.environment.name (opcional)
 	LogLevel             slog.Level    // default slog.LevelInfo (LEXDAG_LOG_LEVEL)
 	OTLPEndpoint         string        // OTEL_EXPORTER_OTLP_ENDPOINT (vacío => OTLP desactivado)

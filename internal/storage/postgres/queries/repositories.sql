@@ -16,16 +16,46 @@ FROM repositories
 WHERE organization_id = $1 AND slug = $2;
 
 -- name: ListActiveRepositoriesByOrg :many
-SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
-FROM repositories
-WHERE organization_id = $1 AND archived_at IS NULL
-ORDER BY created_at DESC, id ASC;
+SELECT
+    r.id,
+    r.organization_id,
+    r.slug,
+    r.name,
+    r.description,
+    r.default_branch,
+    r.created_by,
+    r.created_at,
+    r.updated_at,
+    r.archived_at,
+    COALESCE(b.head_commit_hash, '')::text AS default_branch_head_hash
+FROM repositories r
+LEFT JOIN branches b
+  ON b.organization_id = r.organization_id
+ AND b.repo_id = r.id
+ AND b.name = r.default_branch
+WHERE r.organization_id = $1 AND r.archived_at IS NULL
+ORDER BY r.created_at DESC, r.id ASC;
 
 -- name: ListAllRepositoriesByOrg :many
-SELECT id, organization_id, slug, name, description, default_branch, created_by, created_at, updated_at, archived_at
-FROM repositories
-WHERE organization_id = $1
-ORDER BY created_at DESC, id ASC;
+SELECT
+    r.id,
+    r.organization_id,
+    r.slug,
+    r.name,
+    r.description,
+    r.default_branch,
+    r.created_by,
+    r.created_at,
+    r.updated_at,
+    r.archived_at,
+    COALESCE(b.head_commit_hash, '')::text AS default_branch_head_hash
+FROM repositories r
+LEFT JOIN branches b
+  ON b.organization_id = r.organization_id
+ AND b.repo_id = r.id
+ AND b.name = r.default_branch
+WHERE r.organization_id = $1
+ORDER BY r.created_at DESC, r.id ASC;
 
 -- name: UpdateRepository :one
 UPDATE repositories

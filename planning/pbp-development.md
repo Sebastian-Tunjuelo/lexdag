@@ -20,10 +20,10 @@ Cada hito es un **punto limpio de pausa y publicación operable de extremo a ext
 
 ## 2. Hitos y SPECs atómicas (1–2 sesiones c/u)
 
-### Paso 0 — Spike empírico (`spike/`) — *Completado (2026-12-19)*
+### Paso 0 — Spike empírico (`spike/`, retirado tras `v1.0`) — *Completado (2026-12-19)*
 - Validó `yuin/goldmark` (`WithAttribute()` + `extension.Table`), normalización LF/BOM/NFC/trim, numeración fuera del hash, banderas ortogonales, referencias cruzadas y escenario estrella de 3-way merge. Benchmark inicial: 18.8 ms/op (2 docs × 1,000 cláusulas + diff). Las correcciones posteriores de auditoría viven en `ADR-0001..0002` y `SPEC-02..04`.
 
-### Hito `v0.1` — Núcleo Determinístico + CLI Local + *Git Merge Driver* *(Publicable sin servidor)*
+### Hito `v0.1` — Núcleo Determinístico + CLI Local + *Git Merge Driver* — *Completado*
 | Spec | Capacidad atómica | Criterio clave de salida |
 |---|---|---|
 | `SPEC-01` | Scaffold Go, CI y Base OSS | `go.mod` limpio + **`tools.mod`** aislado, `.gitattributes`, `.gitignore`, `justfile` portable, `.golangci.yml` v2 (`depguard` + excepción `*_test.go`), `cmd/guardrails` (`check-spec`), CI GitHub Actions en verde |
@@ -32,7 +32,7 @@ Cada hito es un **punto limpio de pausa y publicación operable de extremo a ext
 | `SPEC-04` | Diff LIS $O(n \log n)$, LCA Defensivo, 3-Way Merge, `RenderDocument` y Benchmarks | `Moved` vía LIS $O(n \log n)$ + `Modified` ortogonales, `MetadataChanged`/`PreambleChanged`/`RulesChanged`, orden en todos los niveles, conflicto `delete-parent vs edit-child`, `RenderDocument` con delta relativo de niveles, LCA defensivo y `benchstat` (1k y 10k cláusulas) |
 | `SPEC-05` | CLI Local + *Git Merge Driver* | `fmt`, `diff`, `check`, `keygen`, `verify`, `merge-driver` probados sobre escenario estrella Common Paper. **ADRs 0001..0002 → `Accepted`.** |
 
-### Hito `v0.2` — Backend Multi-Tenant, Gobernanza, Merge Gates y UI Mínima HITL *(Core Backend Operable)*
+### Hito `v0.2` — Backend Multi-Tenant, Gobernanza, Merge Gates y UI Mínima HITL — *Completado*
 | Spec | Capacidad atómica | Criterio clave de salida |
 |---|---|---|
 | `SPEC-06` | Postgres, Migraciones `goose`, RLS (`memberships`) y `sqlc` | `docker-compose.yml`, 2 roles (sin `BYPASSRLS`), migraciones incrementales del núcleo (`organizations`, `users`, `memberships`, `sessions`, `personal_access_tokens`, `invitations`, `server_keys`, `audit_logs`), `FORCE RLS`, `set_config` + `NULLIF`, `audit_logs` serializado (`pg_advisory_xact_lock` con namespace) y firmado Ed25519 (`key_id` en `server_keys`), `server_keys`/lookups pre-tenant fuera de RLS, tests cross-tenant `404`, arranque de `check-guardrails` y skill `lexdag-guardrails`. **Cierra `P-1`.** *(Las tablas de repos, PRs, outbox y embeddings se añaden incrementalmente en `SPEC-08`, `SPEC-10`, `SPEC-13` y `SPEC-14`.)* |
@@ -43,7 +43,7 @@ Cada hito es un **punto limpio de pausa y publicación operable de extremo a ext
 | `SPEC-11` | CLI Remota (`lexdag` ↔ `lexdagd`) | `auth`, `repo`, `branch`, `commit --sign` (vía `GET .../tree`, con `--delete`), `blame`, `evidence`, `pr`, `verify` remoto (sin `approve`/`merge`; `search` remoto se añade en `v0.3` junto al motor de búsqueda de `SPEC-14`) |
 | `SPEC-12` | UI Web Mínima de Gobernanza (*Warm Paper* base + HITL local) | Bootstrap mínimo `web/` (React 19 + Vite con `server.proxy` local + Tailwind v4 + `shadcn/ui` + TanStack Query + `openapi-typescript`), login, vista de PR (diff accesible, citas, checks) y botones web-only `Aprobar`/`Fusionar`. *(Routing completo y Pages Functions pasan a `v1.0` para mantener la caja de 1–2 sesiones.)* **ADRs 0003..0004 → `Accepted`.** |
 
-### Hito `v0.3` — IA Evaluada, Outbox Resiliente y MCP HITL *(Diferenciador IA)*
+### Hito `v0.3` — IA Evaluada, Outbox Resiliente y MCP HITL — *Completado*
 | Spec | Capacidad atómica | Criterio clave de salida |
 |---|---|---|
 | `SPEC-13` | Outbox Transaccional y Worker Pool *(redactar `ADR-0005`)* | Rol mínimo, `SKIP LOCKED`, `notifyCh`, drenado al arrancar, despertar diferido en memoria para backoff (`run_after`, 0 timers en reposo), fencing simple con `attempt_count`, liberación `SIGTERM`, `dead_letter`, `POST .../checks/retry` |
@@ -51,7 +51,7 @@ Cada hito es un **punto limpio de pausa y publicación operable de extremo a ext
 | `SPEC-15` | Suite de Evaluación RAG | *Full-Context baseline* vs. FTS vs. Vector vs. RRF (calidad, tokens, costo y latencia); `Recall@K`/`MRR` separados de `Precision`/`Recall`/`FPR`; negativos difíciles, split retenido y corpus de estrés (20–50 docs) |
 | `SPEC-16` | Servidor MCP Dual | `lexdag mcp serve` (`stdio` + ping inicial) + `/mcp` montado en `chi` (`Stateless: true`), 6 tools, Inspector y test real `403 Forbidden` en `approve`/`merge` para PAT `kind=agent`. **Cierra `P-3`.** |
 
-### Hito `v1.0` — Observabilidad, Cloud y Workspace Editorial Completo *(Opcional / Pulido)*
+### Hito `v1.0` — Observabilidad, Cloud y Workspace Editorial Completo — *Completado*
 | Spec | Capacidad atómica | Criterio clave de salida |
 |---|---|---|
 | `SPEC-17` | Observabilidad y Despliegue Cloud | `slog` + OTel (`grafana/otel-lgtm`), `Dockerfile` multi-stage, Render Free + Neon Free + Cloudflare R2 (verificando PgBouncer, rate limit proxy Render/CF y *cold start*) |

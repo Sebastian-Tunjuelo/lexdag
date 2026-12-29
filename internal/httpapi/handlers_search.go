@@ -10,6 +10,7 @@ import (
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/rag"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/google/uuid"
 )
 
 type searchRepoRequestBody struct {
@@ -40,7 +41,13 @@ func humaSearchRateLimit(limiter *RateLimiter) func(huma.Context, func(huma.Cont
 		if p, ok := PrincipalFromContext(ctx.Context()); ok {
 			actorKey = principalRateKey(p)
 		}
-		key := "search:" + ctx.Param("orgId") + ":" + actorKey
+		orgID := "invalid"
+		if orgCtx, ok := OrgContextFromContext(ctx.Context()); ok {
+			orgID = orgCtx.OrganizationID.String()
+		} else if parsed, err := uuid.Parse(ctx.Param("orgId")); err == nil {
+			orgID = parsed.String()
+		}
+		key := "search:" + orgID + ":" + actorKey
 		allowed, retryAfter := limiter.Allow(key)
 		if !allowed {
 			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))

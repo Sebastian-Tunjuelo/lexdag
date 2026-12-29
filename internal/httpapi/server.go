@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/auth"
 	"github.com/Sebastian-Tunjuelo/lexdag/internal/evidence"
@@ -20,18 +21,22 @@ import (
 const (
 	defaultMaxBodyBytes       int64 = 1 << 20   // 1 MiB
 	defaultMaxParseBytes      int64 = 512 << 10 // 512 KiB
-	defaultIPRatePerMin             = 30
-	defaultIPBurst                  = 10
-	defaultPrRatePerMin             = 120
-	defaultPrBurst                  = 40
-	defaultParseRateMin             = 60
-	defaultParseBurst               = 20
-	defaultChecksRetryRateMin       = 10
-	defaultChecksRetryBurst         = 3
-	defaultSearchRateMin            = 30
-	defaultSearchBurst              = 10
-	defaultMCPRateMin               = 60
-	defaultMCPBurst                 = 20
+	defaultIPRatePerMin       = 30
+	defaultIPBurst            = 10
+	defaultPreAuthIPRateMin   = 120
+	defaultPreAuthIPBurst     = 40
+	defaultPrRatePerMin       = 120
+	defaultPrBurst            = 40
+	defaultParseRateMin       = 60
+	defaultParseBurst         = 20
+	defaultChecksRetryRateMin = 10
+	defaultChecksRetryBurst   = 3
+	defaultSearchRateMin      = 30
+	defaultSearchBurst        = 10
+	defaultMCPRateMin         = 60
+	defaultMCPBurst           = 20
+	defaultMCPPreAuthRateMin  = 60
+	defaultMCPPreAuthBurst    = 20
 )
 
 // ServerConfig parametriza el servidor HTTP de lexdagd.
@@ -44,11 +49,13 @@ type ServerConfig struct {
 	MaxEvidenceBytes   int64
 	Proxy              ProxyConfig
 	IPRateLimiter      *RateLimiter
+	PreAuthIPLimiter   *RateLimiter
 	PrincipalLimiter   *RateLimiter
 	ParseRateLimiter   *RateLimiter
 	ChecksRetryLimiter *RateLimiter
 	SearchRateLimiter  *RateLimiter
 	MCPRateLimiter     *RateLimiter
+	MCPPreAuthLimiter  *RateLimiter
 	MCPEnabled         *bool
 	MCPVersion         string
 	SearchSvc          *rag.SearchService
@@ -68,11 +75,13 @@ type Server struct {
 	prSvc              *pr.Service
 	searchSvc          *rag.SearchService
 	ipLimiter          *RateLimiter
+	preAuthIPLimiter   *RateLimiter
 	principalLimiter   *RateLimiter
 	parseLimiter       *RateLimiter
 	checksRetryLimiter *RateLimiter
 	searchLimiter      *RateLimiter
 	mcpLimiter         *RateLimiter
+	mcpPreAuthLimiter  *RateLimiter
 }
 
 // NewServer construye el servidor HTTP endurecido (chi/v5 + Huma v2, RFC 9457, /healthz, /openapi.json, /docs).
@@ -91,6 +100,10 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 	ipLimiter := cfg.IPRateLimiter
 	if ipLimiter == nil {
 		ipLimiter = NewRateLimiter(defaultIPRatePerMin, defaultIPBurst, nil)
+	}
+	preAuthIPLimiter := cfg.PreAuthIPLimiter
+	if preAuthIPLimiter == nil {
+		preAuthIPLimiter = NewRateLimiter(defaultPreAuthIPRateMin, defaultPreAuthIPBurst, nil)
 	}
 	principalLimiter := cfg.PrincipalLimiter
 	if principalLimiter == nil {
@@ -112,6 +125,10 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 	if mcpLimiter == nil {
 		mcpLimiter = NewRateLimiter(defaultMCPRateMin, defaultMCPBurst, nil)
 	}
+	mcpPreAuthLimiter := cfg.MCPPreAuthLimiter
+	if mcpPreAuthLimiter == nil {
+		mcpPreAuthLimiter = NewRateLimiter(defaultMCPPreAuthRateMin, defaultMCPPreAuthBurst, nil)
+	}
 
 	r := chi.NewRouter()
 	r.Use(otelHTTPMiddleware(cfg.TracerProvider, cfg.MeterProvider))
@@ -122,6 +139,19 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 	// aplique su límite específico (1 MiB JSON/Huma v2, 512 KiB /parse y /format,
 	// y MaxEvidenceBytes + 64 KiB de margen multipart en /evidence/files).
 	r.Use(RequireCSRF(cfg.AllowedOrigins))
+	// Limitador pre-auth por IP en /api/v1/* para frenar ráfagas con tokens inválidos
+	// antes de consultar PostgreSQL (protege reposo de Neon Free y pool de conexiones).
+	apiPreAuthMW := RateLimitByIP(preAuthIPLimiter, cfg.Proxy)
+	r.Use(func(next http.Handler) http.Handler {
+		wrapped := apiPreAuthMW(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if strings.HasPrefix(req.URL.Path, "/api/v1/") {
+				wrapped.ServeHTTP(w, req)
+				return
+			}
+			next.ServeHTTP(w, req)
+		})
+	})
 
 	// /healthz montado directo en chi sin consultar PostgreSQL (protege reposo de Neon Free).
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -130,7 +160,7 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	})
 
-	humaCfg := huma.DefaultConfig("lexdag API", "0.2.0")
+	humaCfg := huma.DefaultConfig("lexdag API", "1.0.0")
 	humaCfg.OpenAPIPath = "/openapi"
 	if cfg.EnableDocs {
 		humaCfg.DocsPath = "/docs"
@@ -164,11 +194,13 @@ func NewServer(cfg ServerConfig, authSvc *auth.Service, repoSvc *repo.Service, e
 		prSvc:              prSvc,
 		searchSvc:          cfg.SearchSvc,
 		ipLimiter:          ipLimiter,
+		preAuthIPLimiter:   preAuthIPLimiter,
 		principalLimiter:   principalLimiter,
 		parseLimiter:       parseLimiter,
 		checksRetryLimiter: checksRetryLimiter,
 		searchLimiter:      searchLimiter,
 		mcpLimiter:         mcpLimiter,
+		mcpPreAuthLimiter:  mcpPreAuthLimiter,
 	}
 
 	s.registerAuthRoutes()
@@ -200,7 +232,7 @@ func BuildOpenAPIJSON() ([]byte, error) {
 	InstallHumaErrorFactory()
 
 	r := chi.NewRouter()
-	humaCfg := huma.DefaultConfig("lexdag API", "0.2.0")
+	humaCfg := huma.DefaultConfig("lexdag API", "1.0.0")
 	humaCfg.OpenAPIPath = "/openapi"
 	humaCfg.DocsPath = ""
 	humaCfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{

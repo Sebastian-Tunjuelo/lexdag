@@ -9,6 +9,7 @@ import {
   Controls,
   MiniMap,
   ReactFlow,
+  useReactFlow,
   type NodeMouseHandler,
 } from "@xyflow/react";
 import {
@@ -53,6 +54,35 @@ const NODE_TYPES = {
   commitDag: CommitDagNode,
 };
 
+const DAG_ARIA_LABELS = {
+  "controls.ariaLabel": "Controles del grafo",
+  "controls.zoomIn.ariaLabel": "Acercar",
+  "controls.zoomOut.ariaLabel": "Alejar",
+  "controls.fitView.ariaLabel": "Ajustar vista",
+  "minimap.ariaLabel": "Minimapa del grafo",
+  "node.a11yDescription.default":
+    "Pulsa Enter o Espacio para seleccionar una confirmación.",
+  "node.a11yDescription.keyboardDisabled":
+    "Pulsa Enter o Espacio para seleccionar una confirmación.",
+  "edge.a11yDescription.default":
+    "Arista de parentesco entre confirmaciones.",
+};
+
+function DagViewportController({ triggerKey }: { triggerKey: string }) {
+  const { fitView } = useReactFlow();
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      void fitView({ padding: 0.25, duration: 150 });
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [fitView, triggerKey]);
+
+  return null;
+}
+
 interface DagGraphPageProps {
   orgId: string;
   repoId: string;
@@ -79,7 +109,7 @@ export function DagGraphPage({
   });
 
   const commitsQuery = useQuery({
-    queryKey: ["dag-commits", orgId, repoId, branch ?? "all"],
+    queryKey: ["commits", orgId, repoId, "dag", branch ?? "all"],
     queryFn: () =>
       listCommits(orgId, repoId, {
         branch: branch || undefined,
@@ -216,7 +246,7 @@ export function DagGraphPage({
               value={branch ?? ""}
               onChange={(e) => handleBranchFilterChange(e.target.value)}
               disabled={branchesQuery.isLoading}
-              className="h-9 min-w-[200px] rounded-md border border-[#8F8677] bg-white px-2.5 font-mono text-xs text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
+              className="h-9 min-w-0 max-w-[260px] truncate whitespace-nowrap rounded-md border border-[#8F8677] bg-white px-2.5 py-0 font-mono text-xs leading-normal text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
             >
               <option value="">Todas las ramas</option>
               {branches.map((b) => (
@@ -242,7 +272,7 @@ export function DagGraphPage({
               value={activeCommitHash ?? ""}
               onChange={(e) => handleSelectCommit(e.target.value)}
               disabled={commits.length === 0}
-              className="h-9 max-w-[260px] rounded-md border border-[#8F8677] bg-white px-2.5 font-mono text-xs text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
+              className="h-9 min-w-0 max-w-[260px] truncate whitespace-nowrap rounded-md border border-[#8F8677] bg-white px-2.5 py-0 font-mono text-xs leading-normal text-[#1E2028] focus-visible:outline-2 focus-visible:outline-[#1E3A5F]"
             >
               {commits.length === 0 ? (
                 <option value="">Sin confirmaciones</option>
@@ -317,12 +347,16 @@ export function DagGraphPage({
                 nodesConnectable={false}
                 elementsSelectable
                 onNodeClick={handleNodeClick}
+                ariaLabelConfig={DAG_ARIA_LABELS}
                 fitView
-                fitViewOptions={{ padding: 0.22 }}
+                fitViewOptions={{ padding: 0.25 }}
                 minZoom={0.25}
                 maxZoom={1.75}
                 proOptions={{ hideAttribution: true }}
               >
+                <DagViewportController
+                  triggerKey={`${orgId}:${repoId}:${branch ?? "all"}:${layout.nodes.length}`}
+                />
                 <Background
                   variant={BackgroundVariant.Dots}
                   gap={18}
@@ -331,6 +365,8 @@ export function DagGraphPage({
                 />
                 <Controls showInteractive={false} />
                 <MiniMap
+                  className="!bottom-3 !right-3"
+                  style={{ width: 156, height: 96 }}
                   nodeColor={(node) =>
                     node.data?.hasGateAttestation
                       ? "#1D6B44"

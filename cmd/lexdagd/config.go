@@ -179,7 +179,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		}
 		trustedProxyHops = n
 	}
-	enableDocs, err := parseBoolDefault(getenv("LEXDAG_ENABLE_DOCS"), true, "LEXDAG_ENABLE_DOCS")
+	enableDocs, err := parseBoolDefault(getenv("LEXDAG_ENABLE_DOCS"), false, "LEXDAG_ENABLE_DOCS")
 	if err != nil {
 		return Config{}, err
 	}
@@ -245,7 +245,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 
 	aiProvider := strings.ToLower(strings.TrimSpace(getenv("LEXDAG_AI_PROVIDER")))
 	if aiProvider == "" {
-		aiProvider = ai.ProviderFake
+		return Config{}, fmt.Errorf("lexdagd: LEXDAG_AI_PROVIDER es obligatoria (use %q o %q)", ai.ProviderFake, ai.ProviderGemini)
 	}
 	if aiProvider != ai.ProviderFake && aiProvider != ai.ProviderGemini {
 		return Config{}, fmt.Errorf("lexdagd: LEXDAG_AI_PROVIDER (%q) debe ser %q o %q", aiProvider, ai.ProviderFake, ai.ProviderGemini)

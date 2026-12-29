@@ -17,6 +17,8 @@ const HOP_BY_HOP_HEADERS = new Set([
 
 const BODYLESS_METHODS = new Set(["GET", "HEAD"]);
 
+export const DEFAULT_UPSTREAM_TIMEOUT_MS = 25_000;
+
 function problemResponse(
   status: number,
   code: string,
@@ -36,6 +38,7 @@ function problemResponse(
       headers: {
         "Content-Type": "application/problem+json",
         "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     },
   );
@@ -123,6 +126,7 @@ export async function proxyApiRequest(
   request: Request,
   env: ProxyEnv,
   fetchImpl: typeof fetch = globalThis.fetch,
+  timeoutMs: number = DEFAULT_UPSTREAM_TIMEOUT_MS,
 ): Promise<Response> {
   const origin = parseApiOrigin(env.LEXDAG_API_ORIGIN);
   const proxySecret = env.LEXDAG_PROXY_SHARED_SECRET?.trim() ?? "";
@@ -170,11 +174,29 @@ export async function proxyApiRequest(
   // Inyección del secreto compartido autenticado.
   outHeaders.set("X-LexDAG-Proxy-Secret", proxySecret);
 
+  const controller = new AbortController();
+  let timedOut = false;
+  const onCallerAbort = () => {
+    controller.abort(request.signal.reason);
+  };
+  if (request.signal) {
+    if (request.signal.aborted) {
+      controller.abort(request.signal.reason);
+    } else {
+      request.signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+  }
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new DOMException("Upstream timeout", "TimeoutError"));
+  }, timeoutMs);
+
   const method = request.method.toUpperCase();
   const init: RequestInit = {
     method,
     headers: outHeaders,
     redirect: "manual",
+    signal: controller.signal,
   };
   if (!BODYLESS_METHODS.has(method) && request.body) {
     init.body = request.body;
@@ -186,12 +208,25 @@ export async function proxyApiRequest(
   try {
     upstreamRes = await fetchImpl(upstreamUrl.toString(), init);
   } catch {
+    if (timedOut || (controller.signal.aborted && !request.signal?.aborted)) {
+      return problemResponse(
+        504,
+        "GATEWAY_TIMEOUT",
+        "Tiempo de espera agotado",
+        "El servidor lexdagd tardó demasiado en responder.",
+      );
+    }
     return problemResponse(
       502,
       "SERVICE_UNAVAILABLE",
       "Servicio temporalmente no disponible",
       "No fue posible comunicarse con el servidor lexdagd.",
     );
+  } finally {
+    clearTimeout(timeoutId);
+    if (request.signal) {
+      request.signal.removeEventListener("abort", onCallerAbort);
+    }
   }
 
   const resConnectionTokens = new Set<string>();
