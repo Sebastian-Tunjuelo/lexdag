@@ -333,13 +333,15 @@ just web-ci
   - Actualizar `SECURITY.md` (documentar frontera Cloudflare Pages Functions, `X-LexDAG-Proxy-Secret`, exclusión de `/mcp` en Pages y CSRF `X-LexDAG-CSRF: 1`).
   - Actualizar `planning/pbp-development.md` (reflejar `v0.1..v1.0` completados en consonancia con `README.md` y `.agents/CONTEXT.md`).
 
-#### [ ] `AUD-24` [Pre-release] Validación real fuera de entorno offline
-- **Acciones (requiere credenciales cloud reales):**
-  1. Ejecutar `lexdagd eval-rag --provider gemini --check-thresholds` contra Gemini real y archivar el reporte de calidad/costo/latencia real (`full_context` vs `fts` vs `vector` vs `rrf`).
-  2. Ejecutar un despliegue completo de validación siguiendo `docs/DESPLIEGUE.md` en Render Free + Neon Free + Cloudflare R2 + Cloudflare Pages (+ Functions) verificando:
-     - `SimpleProtocol` contra endpoint `-pooler.` de Neon Free y recuperación tras *scale-to-zero*.
-     - Cookies `Secure` *first-party* a través de Cloudflare Pages Functions, rechazo `404` en `/mcp` desde Pages y cabeceras CSP/HSTS.
-     - Ciclo HITL completo en producción (login → PR → check RAG Gemini → aprobar → fusionar → verificar Ed25519 en Grafo DAG).
+#### [x] `AUD-24` [Pre-release] Validación real fuera de entorno offline *(resuelto el 2026-12-30)*
+- **Evidencia verificada:**
+  1. `lexdagd eval-rag --provider gemini --check-thresholds` (`gemini-3.5-flash-lite` + `gemini-embedding-001`) ejecutado contra Neon Free (`-pooler.` + `SimpleProtocol`): **PASS** en todas las compuertas de no-regresión; reporte archivado en [`planning/eval-rag-gemini-v1.md`](./eval-rag-gemini-v1.md) (`Recall@8 = 1.000`, `MRR = 1.000`, `FPR = 0.000`, `0` críticos `D-13`, y en `stress` 30 docs: **93.5 %** ahorro de tokens LLM In vs. `full_context` con Recall `0.952` vs. `0.619`).
+  2. Despliegue completo en producción verificado extremo a extremo:
+     - **Cloudflare Pages (+ Functions):** `https://lexdag.pages.dev` (`CSP`, `HSTS`, `nosniff`, `DENY`, `/healthz` `200`, `/api/mcp` `404 RESOURCE_NOT_FOUND`, cookies `HttpOnly; Secure; SameSite=Lax` *host-only* sin `Domain=`).
+     - **Render Free (Docker non-root):** `https://lexdagd.onrender.com` (`/healthz` `200`, `/docs` `404`).
+     - **Neon Free (PG 17 + `pgvector`):** `dawn-king-94676247` (`-pooler.` + `SimpleProtocol`, 13 migraciones `goose`, roles sin `SUPERUSER`/`BYPASSRLS`).
+     - **Cloudflare R2:** `lexdag-evidence-prod` (`Content-Disposition: attachment` + SHA-256 verificado).
+     - **Ciclo HITL real:** login `editor` → PR `propuesta-sla-2026 → main` → check RAG asíncrono Gemini real `passed` → 4 citas Gate 1 con evidencia R2 → login `approver` → aprobación (`201`) → fusión CAS (`200`, `merge_commit=19c77185b7cf...`, `gate_attestation=d508bf970111...`) → verificación Ed25519 (`valid: true`, `documents_verified: 4`).
 
 ---
 
@@ -370,4 +372,4 @@ just web-ci
 | `AUD-21` | Alto | Sesión 4 | Release / Alineación Versiones `1.0.0` | Resuelto |
 | `AUD-22` | Medio | Sesión 4 | CI / Docker / `npm audit` / DX Seed | Resuelto |
 | `AUD-23` | Bajo | Sesión 4 | Higiene / `deadcode`, `spike/`, Docs | Resuelto |
-| `AUD-24` | Pre-release | Sesión 4 | Cloud / Eval Gemini + Smoke Prod | Pendiente |
+| `AUD-24` | Pre-release | Sesión 4 | Cloud / Eval Gemini + Smoke Prod | Resuelto |

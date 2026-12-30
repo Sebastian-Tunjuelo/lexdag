@@ -49,7 +49,7 @@ func NewRunner(pool *pgxpool.Pool, embedder ai.Embedder, detector ai.Contradicti
 	}
 	return &Runner{
 		pool:     pool,
-		embedder: embedder,
+		embedder: &retryingEmbedder{base: embedder},
 		detector: detector,
 	}, nil
 }
@@ -668,6 +668,31 @@ func (r *Runner) detectWithTransientRetry(ctx context.Context, req ai.Contradict
 		case <-ctx.Done():
 			timer.Stop()
 			return ai.DetectionResponse{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+type retryingEmbedder struct {
+	base ai.Embedder
+}
+
+func (e *retryingEmbedder) Model() string    { return e.base.Model() }
+func (e *retryingEmbedder) Dimensions() int  { return e.base.Dimensions() }
+func (e *retryingEmbedder) TaskType() string { return e.base.TaskType() }
+
+func (e *retryingEmbedder) EmbedTexts(ctx context.Context, texts []string) ([][]float32, error) {
+	backoffs := []time.Duration{5 * time.Second, 15 * time.Second, 30 * time.Second, 60 * time.Second}
+	for attempt := 0; ; attempt++ {
+		vecs, err := e.base.EmbedTexts(ctx, texts)
+		if err == nil || !errors.Is(err, ai.ErrTransient) || attempt >= len(backoffs) {
+			return vecs, err
+		}
+		timer := time.NewTimer(backoffs[attempt])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
 		case <-timer.C:
 		}
 	}
