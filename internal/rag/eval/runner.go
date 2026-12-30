@@ -270,7 +270,7 @@ func (r *Runner) runFullContext(ctx context.Context, baseDocs map[string]*clause
 				continue
 			}
 			detStart := time.Now()
-			resp, err := r.detector.DetectContradictions(ctx, ai.ContradictionRequest{
+			resp, err := r.detectWithTransientRetry(ctx, ai.ContradictionRequest{
 				Source:     ec.Source,
 				Candidates: batch,
 			})
@@ -390,7 +390,7 @@ func (r *Runner) runDBStrategy(
 		)
 		if len(candidates) > 0 {
 			detStart := time.Now()
-			resp, detErr := r.detector.DetectContradictions(ctx, ai.ContradictionRequest{
+			resp, detErr := r.detectWithTransientRetry(ctx, ai.ContradictionRequest{
 				Source:     ec.Source,
 				Candidates: candidates,
 			})
@@ -654,4 +654,21 @@ func extractCounterpartyPredictions(source ai.ClauseInput, valReport rag.Validat
 		return preds[i].ClauseID < preds[j].ClauseID
 	})
 	return preds, unrelatedFP, criticalViolations
+}
+
+func (r *Runner) detectWithTransientRetry(ctx context.Context, req ai.ContradictionRequest) (ai.DetectionResponse, error) {
+	backoffs := []time.Duration{5 * time.Second, 15 * time.Second, 30 * time.Second, 60 * time.Second}
+	for attempt := 0; ; attempt++ {
+		resp, err := r.detector.DetectContradictions(ctx, req)
+		if err == nil || !errors.Is(err, ai.ErrTransient) || attempt >= len(backoffs) {
+			return resp, err
+		}
+		timer := time.NewTimer(backoffs[attempt])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ai.DetectionResponse{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
 }

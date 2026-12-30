@@ -47,9 +47,19 @@ ALTER ROLE lexdag_migrator PASSWORD :'migrator_password';
 ALTER ROLE lexdag_app      PASSWORD :'app_password';
 ALTER ROLE lexdag_worker   PASSWORD :'worker_password';
 
-ALTER ROLE lexdag_migrator NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-ALTER ROLE lexdag_app      NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-ALTER ROLE lexdag_worker   NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+-- En Neon Free, neondb_owner no es SUPERUSER (ALTER ROLE ... NOSUPERUSER/NOBYPASSRLS falla con 42501);
+-- validamos defensivamente que los tres roles permanezcan sin privilegios inseguros.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_roles
+        WHERE rolname IN ('lexdag_migrator', 'lexdag_app', 'lexdag_worker')
+          AND (rolsuper OR rolbypassrls)
+    ) THEN
+        RAISE EXCEPTION 'roles lexdag_* no deben tener SUPERUSER ni BYPASSRLS';
+    END IF;
+END
+$$;
 
 GRANT USAGE, CREATE ON SCHEMA public TO lexdag_migrator;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC, lexdag_app, lexdag_worker;
